@@ -1,0 +1,214 @@
+package pk.techtonic.dataguard
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+
+/**
+ * Foreground monitor: every 60 seconds (and on every network change)
+ * it checks the quota, the hotspot state and the license, and raises or
+ * lowers the kill-switch VPN accordingly.
+ *
+ * States: GUARD_OFF / OK / BLOCKED_QUOTA / BLOCKED_HOTSPOT / NO_LICENSE.
+ */
+class GuardMonitorService : Service() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var apReceiver: BroadcastReceiver? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val checkRunnable = object : Runnable {
+        override fun run() {
+            evaluate()
+            handler.postDelayed(this, CHECK_INTERVAL_MS)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+        createChannel()
+        startForegroundCompat(buildNotification(currentStateText()))
+        registerApReceiver()
+        registerNetworkCallback()
+        handler.post(checkRunnable)
+        evaluate()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        evaluate()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(checkRunnable)
+        try {
+            apReceiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+        }
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            networkCallback?.let { cm.unregisterNetworkCallback(it) }
+        } catch (e: Exception) {
+        }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun evaluate() {
+        ensureCurrentCycle(this)
+        if (!Prefs.guardEnabled) {
+            stopVpn()
+            updateNotification(getString(R.string.state_guard_off))
+            lastState = STATE_GUARD_OFF
+            return
+        }
+        if (!LicenseGate.isAllowed(this)) {
+            stopVpn()
+            updateNotification(getString(R.string.state_no_trial))
+            lastState = STATE_NO_LICENSE
+            return
+        }
+        val now = System.currentTimeMillis()
+        val used = DataUsageHelper.usedBytes(this, Prefs.cycleStartMs, now)
+        val quotaBytes = (Prefs.quotaGb * 1024.0 * 1024.0 * 1024.0).toLong()
+        val hotspot = HotspotWatcher.isApOn(this)
+        when {
+            hotspot -> {
+                startVpn()
+                updateNotification(getString(R.string.state_blocked_hotspot))
+                lastState = STATE_BLOCKED_HOTSPOT
+            }
+            used >= 0 && used >= quotaBytes -> {
+                startVpn()
+                updateNotification(getString(R.string.state_blocked_quota))
+                lastState = STATE_BLOCKED_QUOTA
+            }
+            else -> {
+                stopVpn()
+                updateNotification(getString(R.string.state_ok))
+                lastState = STATE_OK
+            }
+        }
+    }
+
+    private fun startVpn() {
+        if (GuardVpnService.isRunning) return
+        try {
+            startService(Intent(this, GuardVpnService::class.java))
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun stopVpn() {
+        if (!GuardVpnService.isRunning) return
+        try {
+            stopService(Intent(this, GuardVpnService::class.java))
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun registerApReceiver() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent == null) return
+                if (HotspotWatcher.apStateFromIntent(intent) == HotspotWatcher.AP_STATE_ENABLED) {
+                    evaluate()
+                } else {
+                    evaluate()
+                }
+            }
+        }
+        apReceiver = r
+        try {
+            registerReceiver(r, IntentFilter(HotspotWatcher.ACTION_AP_STATE_CHANGED))
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = evaluate()
+                override fun onLost(network: Network) = evaluate()
+            }
+            networkCallback = cb
+            cm.registerDefaultNetworkCallback(cb)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ch = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.notif_channel),
+                NotificationManager.IMPORTANCE_LOW
+            )
+            nm.createNotificationChannel(ch)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    private fun startForegroundCompat(notif: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIF_ID,
+                notif,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
+    private fun updateNotification(text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIF_ID, buildNotification(text))
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun currentStateText(): String = getString(R.string.notif_guard_on)
+
+    companion object {
+        const val CHANNEL_ID = "dataguard"
+        const val NOTIF_ID = 1001
+        const val CHECK_INTERVAL_MS = 60_000L
+
+        const val STATE_GUARD_OFF = 0
+        const val STATE_OK = 1
+        const val STATE_BLOCKED_QUOTA = 2
+        const val STATE_BLOCKED_HOTSPOT = 3
+        const val STATE_NO_LICENSE = 4
+
+        @Volatile
+        var lastState: Int = STATE_GUARD_OFF
+    }
+}
