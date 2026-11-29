@@ -3,8 +3,10 @@ package pk.techtonic.dataguard
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.TrafficStats
 import android.net.Uri
 import android.net.VpnService
@@ -410,7 +412,14 @@ class MainActivity : AppCompatActivity() {
         pinInput.hint = "نیا پن (خالی چھوڑیں تو وہی رہے گا)"
         layout.addView(pinInput)
 
-        AlertDialog.Builder(this)
+        // Icon hide (PIN-protected: only reachable from this dialog).
+        // The icon disappears from the launcher; the guard keeps running.
+        // Secret code *#*#786#*#* brings it back (SecretCodeReceiver).
+        val hideBtn = Button(this)
+        hideBtn.text = "ایپ کا آئیکن چھپائیں"
+        layout.addView(hideBtn)
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.settings)
             .setView(layout)
             .setPositiveButton(R.string.save) { _, _ ->
@@ -437,6 +446,37 @@ class MainActivity : AppCompatActivity() {
                 refresh()
             }
             .setNegativeButton(R.string.cancel, null)
+            .create()
+        hideBtn.setOnClickListener {
+            dialog.dismiss()
+            confirmHideIcon()
+        }
+        dialog.show()
+    }
+
+    /** Hide the launcher icon (PIN-protected: only reachable from Settings). */
+    private fun confirmHideIcon() {
+        AlertDialog.Builder(this)
+            .setTitle("آئیکن چھپائیں؟")
+            .setMessage("ایپ کا آئیکن لانچر سے غائب ہو جائے گا، لیکن گارڈ چلتا رہے گا۔\n\nواپس لانے کے لیے ڈائلر میں یہ کوڈ ڈائل کریں:\n*#*#786#*#*")
+            .setPositiveButton("چھپائیں") { _, _ -> hideAppIcon() }
+            .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun hideAppIcon() {
+        try {
+            val pm = packageManager
+            val comp = ComponentName(this, MainActivity::class.java)
+            pm.setComponentEnabledSetting(
+                comp,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            Toast.makeText(this, "آئیکن چھپا دیا گیا — واپس لانے کے لیے *#*#786#*#* ڈائل کریں", Toast.LENGTH_LONG).show()
+            finish()
+        } catch (e: Exception) {
+            Toast.makeText(this, "آئیکن نہیں چھپ سکا", Toast.LENGTH_LONG).show()
+        }
     }
 }

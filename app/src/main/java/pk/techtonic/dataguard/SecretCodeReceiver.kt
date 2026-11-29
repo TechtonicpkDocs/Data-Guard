@@ -1,0 +1,77 @@
+package pk.techtonic.dataguard
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+
+/**
+ * Secret re-open code: dial *#*#786#*#* in the phone dialer.
+ *
+ * When the owner hides the app icon (Settings -> "ایپ کا آئیکن چھپائیں"),
+ * the launcher icon disappears but the guard keeps running in the
+ * background. This receiver brings the icon back: it re-enables
+ * MainActivity and posts a notification — tapping it opens the app.
+ * (Starting an activity straight from a background receiver is blocked
+ * on Android 10+, so the notification tap is the reliable way in.)
+ *
+ * The icon hide stops the casual "long-press icon -> uninstall" path.
+ * It does NOT stop uninstall from Settings -> Apps — that needs the
+ * laptop (Device Owner) step, which is the next escalation if a member
+ * tries to bypass the guard.
+ */
+class SecretCodeReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        // Bring the launcher icon back.
+        try {
+            val pm = context.packageManager
+            val comp = ComponentName(context, MainActivity::class.java)
+            pm.setComponentEnabledSetting(
+                comp,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        } catch (e: Exception) {
+            return
+        }
+        // Notify the owner: tap to open the app.
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ch = NotificationChannel(
+                    CHANNEL_ID,
+                    "Data Guard",
+                    NotificationManager.IMPORTANCE_HIGH
+                )
+                nm.createNotificationChannel(ch)
+            }
+            val open = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val pi = PendingIntent.getActivity(
+                context, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentTitle("Data Guard Pro")
+                .setContentText("آئیکن واپس آ گیا ہے — ایپ کھولنے کے لیے ٹیپ کریں")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(NOTIF_ID, n)
+        } catch (e: Exception) {
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "dataguard_reopen"
+        const val NOTIF_ID = 1003
+    }
+}
