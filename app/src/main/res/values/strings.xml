@@ -19,6 +19,7 @@
     <string name="grant_vpn">Allow VPN</string>
     <string name="grant_battery">Remove Battery Restriction</string>
     <string name="hotspot_guard">Turn On Hotspot Guard</string>
+    <string name="hotspot_guard_desc">Turns the hotspot off as soon as it is switched on — your internet keeps working</string>
     <string name="hotspot_guard_toast">Accessibility opened — turn on Data Guard</string>
     <string name="settings">Settings — Limits, Date, PIN</string>
     <string name="hide_icon">Hide App Icon</string>
