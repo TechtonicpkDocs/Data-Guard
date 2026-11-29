@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.Build
 
 /** Restarts the guard monitor after a reboot (only if the guard was on). */
-class BootReceiver : BroadcastReceiver {
+class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         Prefs.init(context)
