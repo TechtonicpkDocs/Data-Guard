@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.TrafficStats
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -35,6 +36,8 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvState: TextView
+    private lateinit var meterView: MeterView
+    private lateinit var tvSpeed: TextView
     private lateinit var tvUsed: TextView
     private lateinit var tvRemaining: TextView
     private lateinit var tvDaysLeft: TextView
@@ -45,6 +48,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnUsageAccess: Button
     private lateinit var btnVpnPermission: Button
     private lateinit var btnBatteryOpt: Button
+
+    private var lastSpeedBytes = -1L
+    private var lastSpeedTime = 0L
 
     private val refreshHandler = Handler(Looper.getMainLooper())
     private val refreshRunnable = object : Runnable {
@@ -75,6 +81,8 @@ class MainActivity : AppCompatActivity() {
         if (Prefs.cycleStartMs == 0L) Prefs.cycleStartMs = startOfToday(System.currentTimeMillis())
 
         tvState = findViewById(R.id.tvState)
+        meterView = findViewById(R.id.meterView)
+        tvSpeed = findViewById(R.id.tvSpeed)
         tvUsed = findViewById(R.id.tvUsed)
         tvRemaining = findViewById(R.id.tvRemaining)
         tvDaysLeft = findViewById(R.id.tvDaysLeft)
@@ -164,12 +172,18 @@ class MainActivity : AppCompatActivity() {
             else getColor(R.color.red)
         )
 
-        tvUsed.text = (if (daily) "آج استعمال شدہ: " else "استعمال شدہ: ") + formatGb(used) + " GB"
-        tvRemaining.text = (if (daily) "آج باقی: " else "باقی: ") + formatGb(remaining) + " GB"
+        val blocked = GuardMonitorService.lastState == GuardMonitorService.STATE_BLOCKED_QUOTA ||
+            GuardMonitorService.lastState == GuardMonitorService.STATE_BLOCKED_HOTSPOT
+        val frac = if (used >= 0 && quotaBytes > 0) (used.toFloat() / quotaBytes.toFloat()).coerceIn(0f, 1f) else 0f
+        meterView.setProgress(frac, blocked)
+        tvSpeed.text = currentSpeedText()
+
+        tvUsed.text = (if (daily) "آج استعمال شدہ: " else "استعمال شدہ: ") + formatBytesShort(used)
+        tvRemaining.text = (if (daily) "آج باقی: " else "باقی: ") + formatBytesShort(remaining)
         tvDaysLeft.text = "دن باقی: " + daysLeft
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        tvQuota.text = if (daily) "روزانہ لِمٹ: " + Prefs.dailyLimitGb + " GB — رات 12 بجے نئی حد"
-            else "ماہانہ لِمٹ: " + Prefs.quotaGb + " GB — سائیکل: " + df.format(java.util.Date(Prefs.cycleStartMs))
+        tvQuota.text = if (daily) "روزانہ لِمٹ: " + formatGbShort(Prefs.dailyLimitGb) + " — رات 12 بجے نئی حد"
+            else "ماہانہ لِمٹ: " + formatGbShort(Prefs.quotaGb) + " — سائیکل: " + df.format(java.util.Date(Prefs.cycleStartMs))
 
         val licText = when {
             LicenseGate.isLicensed(this) ->
@@ -186,6 +200,32 @@ class MainActivity : AppCompatActivity() {
         btnUsageAccess.text = (if (DataUsageHelper.hasUsageAccess(this)) "✓ " else "") + getString(R.string.grant_usage)
         btnVpnPermission.text = (if (VpnService.prepare(this) == null) "✓ " else "") + getString(R.string.grant_vpn)
         btnBatteryOpt.text = (if (isIgnoringBatteryOpt()) "✓ " else "") + getString(R.string.grant_battery)
+    }
+
+    /** "40.00" -> "40", "1.30" -> "1.3" (for the GB/MB toggle display). */
+    private fun trimGb(v: Double): String {
+        val s = String.format(Locale.US, "%.2f", v)
+        return s.trimEnd('0').trimEnd('.')
+    }
+
+    /** Live mobile-data speed (KB/s or MB/s) from TrafficStats deltas. */
+    private fun currentSpeedText(): String {
+        val now = System.currentTimeMillis()
+        val total = TrafficStats.getMobileRxBytes() + TrafficStats.getMobileTxBytes()
+        if (total < 0) return "رفتار: ؟"
+        if (lastSpeedBytes < 0 || lastSpeedTime == 0L || now <= lastSpeedTime) {
+            lastSpeedBytes = total
+            lastSpeedTime = now
+            return "رفتار: 0 KB/s"
+        }
+        val dt = (now - lastSpeedTime) / 1000.0
+        val db = total - lastSpeedBytes
+        lastSpeedBytes = total
+        lastSpeedTime = now
+        if (db < 0) return "رفتار: 0 KB/s"
+        val kbps = db / dt / 1024.0
+        return if (kbps >= 1024) "رفتار: " + String.format(Locale.US, "%.1f MB/s", kbps / 1024.0)
+        else "رفتار: " + kbps.toInt() + " KB/s"
     }
 
     private fun isIgnoringBatteryOpt(): Boolean {
@@ -319,22 +359,43 @@ class MainActivity : AppCompatActivity() {
         layout.orientation = LinearLayout.VERTICAL
         layout.setPadding(48, 24, 48, 24)
 
-        val quotaInput = EditText(this)
-        quotaInput.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        quotaInput.setText(Prefs.quotaGb.toString())
-        quotaInput.hint = "ماہانہ لِمٹ (GB)"
-        layout.addView(quotaInput)
+        // One row: a number field + a GB/MB toggle button beside it.
+        fun addLimitRow(hintText: String, initialGb: Double, startInMb: Boolean): Pair<EditText, Button> {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            val input = EditText(this)
+            input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            input.hint = hintText
+            input.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            val unitBtn = Button(this)
+            var unit = if (startInMb) "MB" else "GB"
+            input.setText(if (startInMb) (initialGb * 1024).toInt().toString() else trimGb(initialGb))
+            unitBtn.text = unit
+            unitBtn.setOnClickListener {
+                val v = input.text.toString().toDoubleOrNull() ?: 0.0
+                if (unit == "GB") {
+                    unit = "MB"
+                    input.setText((v * 1024).toInt().toString())
+                } else {
+                    unit = "GB"
+                    input.setText(trimGb(v / 1024.0))
+                }
+                unitBtn.text = unit
+            }
+            row.addView(input)
+            row.addView(unitBtn)
+            layout.addView(row)
+            return Pair(input, unitBtn)
+        }
+
+        val (quotaInput, quotaUnitBtn) = addLimitRow("ماہانہ لِمٹ", Prefs.quotaGb, false)
 
         val dailyCheck = android.widget.CheckBox(this)
         dailyCheck.text = "روزانہ حد لگائیں (رات 12 بجے نئی حد)"
         dailyCheck.isChecked = Prefs.dailyMode
         layout.addView(dailyCheck)
 
-        val dailyInput = EditText(this)
-        dailyInput.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        dailyInput.setText(Prefs.dailyLimitGb.toString())
-        dailyInput.hint = "روزانہ لِمٹ (GB) — خود سیٹ کریں"
-        layout.addView(dailyInput)
+        val (dailyInput, dailyUnitBtn) = addLimitRow("روزانہ لِمٹ — خود سیٹ کریں", Prefs.dailyLimitGb, true)
 
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val dateInput = EditText(this)
@@ -352,10 +413,12 @@ class MainActivity : AppCompatActivity() {
             .setView(layout)
             .setPositiveButton(R.string.save) { _, _ ->
                 val q = quotaInput.text.toString().toDoubleOrNull()
-                if (q != null && q > 0) Prefs.quotaGb = q
+                if (q != null && q > 0) Prefs.quotaGb =
+                    if (quotaUnitBtn.text == "MB") q / 1024.0 else q
                 Prefs.dailyMode = dailyCheck.isChecked
                 val dq = dailyInput.text.toString().toDoubleOrNull()
-                if (dq != null && dq > 0) Prefs.dailyLimitGb = dq
+                if (dq != null && dq > 0) Prefs.dailyLimitGb =
+                    if (dailyUnitBtn.text == "MB") dq / 1024.0 else dq
                 try {
                     val d = df.parse(dateInput.text.toString().trim())
                     if (d != null) {

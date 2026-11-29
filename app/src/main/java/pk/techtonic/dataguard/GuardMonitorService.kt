@@ -105,7 +105,40 @@ class GuardMonitorService : Service() {
                 stopVpn()
                 updateNotification(getString(R.string.state_ok))
                 lastState = STATE_OK
+                maybeWarn(used, quotaBytes)
             }
+        }
+    }
+
+    /** One warning per day/cycle at 80% and at 95% of the active limit. */
+    private fun maybeWarn(used: Long, quotaBytes: Long) {
+        if (used < 0 || quotaBytes <= 0) return
+        val pct = used.toDouble() / quotaBytes.toDouble()
+        val df = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val key = if (Prefs.dailyMode) "D:" + df.format(java.util.Date(System.currentTimeMillis()))
+            else "M:" + Prefs.cycleStartMs
+        val remainingText = formatBytesShort(quotaBytes - used)
+        if (pct >= 0.95 && Prefs.warn95Key != key) {
+            Prefs.warn95Key = key
+            warn("حد کا 95% ختم ہو گیا — صرف $remainingText باقی ہے")
+        } else if (pct >= 0.80 && Prefs.warn80Key != key) {
+            Prefs.warn80Key = key
+            warn("حد کا 80% ختم ہو گیا — $remainingText باقی ہے")
+        }
+    }
+
+    private fun warn(text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val n = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(text)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(WARN_NOTIF_ID, n)
+        } catch (e: Exception) {
         }
     }
 
@@ -204,6 +237,7 @@ class GuardMonitorService : Service() {
     companion object {
         const val CHANNEL_ID = "dataguard"
         const val NOTIF_ID = 1001
+        const val WARN_NOTIF_ID = 1002
         const val CHECK_INTERVAL_MS = 60_000L
 
         const val STATE_GUARD_OFF = 0

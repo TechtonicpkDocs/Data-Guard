@@ -79,6 +79,16 @@ object Prefs {
     var dailyBaselineDay: String
         get() = sp.getString("daily_baseline_day", "") ?: ""
         set(v) = sp.edit().putString("daily_baseline_day", v).apply()
+
+    /** 80% warning already sent for this day/cycle (key "D:yyyy-MM-dd" or "M:<cycleStart>"). */
+    var warn80Key: String
+        get() = sp.getString("warn80_key", "") ?: ""
+        set(v) = sp.edit().putString("warn80_key", v).apply()
+
+    /** 95% warning already sent for this day/cycle. */
+    var warn95Key: String
+        get() = sp.getString("warn95_key", "") ?: ""
+        set(v) = sp.edit().putString("warn95_key", v).apply()
 }
 
 /** Fleet device id: raw ANDROID_ID (same derivation as every TECHTONICPK app). */

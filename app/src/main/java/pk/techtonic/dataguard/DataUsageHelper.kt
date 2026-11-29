@@ -130,3 +130,17 @@ fun formatGb(bytes: Long): String {
     val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
     return String.format(java.util.Locale.US, "%.2f", gb)
 }
+
+/** Bytes as "X.XX GB" when >= 1 GB, else "Y MB" (daily limits are small). */
+fun formatBytesShort(bytes: Long): String {
+    if (bytes < 0) return "؟"
+    val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+    return if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
+    else "${(bytes / (1024.0 * 1024.0)).toInt()} MB"
+}
+
+/** A GB value as "X.XX GB" when >= 1 GB, else "Y MB". */
+fun formatGbShort(gb: Double): String {
+    return if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
+    else "${(gb * 1024).toInt()} MB"
+}

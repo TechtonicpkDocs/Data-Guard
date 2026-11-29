@@ -58,6 +58,18 @@
                 android:text="@string/state_guard_off"
                 android:textColor="@color/green_dark"
                 android:textSize="24sp" />
+            <pk.techtonic.dataguard.MeterView
+                android:id="@+id/meterView"
+                android:layout_width="220dp"
+                android:layout_height="220dp"
+                android:layout_gravity="center"
+                android:layout_marginTop="8dp" />
+            <TextView
+                android:id="@+id/tvSpeed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textSize="18sp" />
             <TextView
                 android:id="@+id/tvUsed"
                 android:layout_width="match_parent"
