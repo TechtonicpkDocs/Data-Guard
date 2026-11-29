@@ -129,7 +129,21 @@ class MainActivity : AppCompatActivity() {
                 notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        // AUDIT FIX (W3): Vivo kills the monitor service when the app is
+        // swiped away. If the guard was on, restart the monitor every
+        // time the app opens, so the hotspot watch is never silently dead.
+        if (Prefs.guardEnabled) ensureMonitorRunning()
         refresh()
+    }
+
+    /** Start the monitor service (silently) if the guard is on. */
+    private fun ensureMonitorRunning() {
+        try {
+            val svc = Intent(this, GuardMonitorService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc)
+            else startService(svc)
+        } catch (e: Exception) {
+        }
     }
 
     override fun onResume() {
@@ -245,11 +259,10 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             return
         }
-        if (VpnService.prepare(this) != null) {
-            Toast.makeText(this, "پہلے وی پی این کی اجازت دیں", Toast.LENGTH_LONG).show()
-            requestVpnPermission()
-            return
-        }
+        // AUDIT FIX (W8): the VPN permission is only needed for the
+        // quota block — it must not stop the guard (and with it the
+        // hotspot block) from turning on. The quota block will prompt
+        // for it when it is actually needed.
         setGuard(true)
     }
 

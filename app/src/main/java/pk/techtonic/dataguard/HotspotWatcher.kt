@@ -57,12 +57,17 @@ object HotspotWatcher {
             while (ifaces.hasMoreElements()) {
                 val ni = ifaces.nextElement()
                 if (!ni.isUp) continue
+                // A dedicated soft-AP interface is proof by itself.
+                val name = ni.name ?: ""
+                if (name == "ap0" || name.startsWith("softap")) return true
                 val addrs = ni.inetAddresses
                 while (addrs.hasMoreElements()) {
                     val a = addrs.nextElement()
                     if (a is java.net.Inet4Address) {
                         val ip = a.hostAddress ?: continue
-                        if (ip.startsWith("192.168.43.") ||
+                        if (ip.startsWith("192.168.42.") ||
+                            ip.startsWith("192.168.43.") ||
+                            ip.startsWith("192.168.44.") ||
                             ip.startsWith("192.168.137.") ||
                             ip.startsWith("192.168.49.")) return true
                     }

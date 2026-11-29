@@ -36,11 +36,34 @@ class HotspotGuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!pendingOff || event == null) return
+        val pkg = event.packageName?.toString() ?: return
+        // AUDIT FIX (W1 — the v1.0.1 self-click bug): never act on our OWN
+        // windows. Our MainActivity has a "ہاٹ اسپاٹ گارڈ آن کریں" button
+        // and our service entry's description contains "ہاٹ اسپاٹ", so an
+        // unfiltered service could tap our own button and then toggle
+        // OUR OWN accessibility switch off — disabling the guard itself.
+        if (pkg == packageName) return
+        // Only act on a settings screen: the known settings packages,
+        // or any activity whose class mentions Settings/Tether.
+        val cls = event.className?.toString() ?: ""
+        val isSettings = pkg in SETTINGS_PACKAGES ||
+            cls.contains("Settings") || cls.contains("Tether")
+        if (!isSettings) return
         val root = rootInActiveWindow ?: return
-        // No package filter on purpose: on some phones (Vivo) the
-        // tethering screen lives outside com.android.settings, and the
-        // arm only lasts 120s right after we opened settings ourselves.
         if (trySwitchHotspotOff(root)) {
+            // AUDIT FIX (W-C): a tap is NOT proof the hotspot is off.
+            // The old code toasted "بند کر دیا گیا" at once, even if the
+            // tap hit another row. Wait 2s, then check the REAL hotspot
+            // state: only clear the arm and toast when it is truly off.
+            // Still on: stay armed — the monitor re-opens settings
+            // every 20s until the hotspot is really off.
+            handler.removeCallbacks(verifyRunnable)
+            handler.postDelayed(verifyRunnable, 2000)
+        }
+    }
+
+    private val verifyRunnable = Runnable {
+        if (!HotspotWatcher.isApOn(this)) {
             pendingOff = false
             handler.removeCallbacks(clearRunnable)
             Toast.makeText(applicationContext, "ہاٹ اسپاٹ بند کر دیا گیا", Toast.LENGTH_LONG).show()
@@ -51,25 +74,56 @@ class HotspotGuardService : AccessibilityService() {
 
     /** Find the hotspot switch on the tethering screen and tap it off. */
     private fun trySwitchHotspotOff(root: AccessibilityNodeInfo): Boolean {
-        val labels = arrayOf(
-            "hotspot", "ہاٹ اسپاٹ", "tether", "portable",
-            "personal", "ٹیچر", "شیئر"
-        )
-        for (label in labels) {
-            val nodes = try {
-                root.findAccessibilityNodeInfosByText(label)
-            } catch (e: Exception) {
-                emptyList<AccessibilityNodeInfo>()
-            }
+        // Pass 1 — strict labels only: hotspot / tether.
+        val strict = arrayOf("hotspot", "ہاٹ اسپاٹ", "tether", "ٹیچر")
+        for (label in strict) {
+            val nodes = findNodes(root, label)
             for (node in nodes) {
+                if (clickHotspotSwitch(node)) return true
+            }
+        }
+        // Pass 2 — broad labels, but only when the row ALSO mentions
+        // hotspot/tether, so we never tap an unrelated "Share" row.
+        val broad = arrayOf("portable", "personal", "شیئر")
+        for (label in broad) {
+            val nodes = findNodes(root, label)
+            for (node in nodes) {
+                if (!rowHasStrictKeyword(node)) continue
                 if (clickHotspotSwitch(node)) return true
             }
         }
         return false
     }
 
+    private fun findNodes(root: AccessibilityNodeInfo, label: String): List<AccessibilityNodeInfo> {
+        return try {
+            root.findAccessibilityNodeInfosByText(label)
+        } catch (e: Exception) {
+            emptyList<AccessibilityNodeInfo>()
+        }
+    }
+
+    /** True when this node or an ancestor up to 6 levels mentions hotspot/tether. */
+    private fun rowHasStrictKeyword(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth < 6) {
+            val text = (cur.text?.toString() ?: "") + " " + (cur.contentDescription?.toString() ?: "")
+            if (text.contains("hotspot", ignoreCase = true) ||
+                text.contains("tether", ignoreCase = true) ||
+                text.contains("ٹیچر") || text.contains("ہاٹ اسپاٹ")) return true
+            cur = cur.parent
+            depth++
+        }
+        return false
+    }
+
     /** Walk up from a label node to its switch; tap it only if it is ON. */
     private fun clickHotspotSwitch(node: AccessibilityNodeInfo): Boolean {
+        // AUDIT FIX (W1): never touch a row that belongs to our own
+        // service (e.g. the Data Guard entry on the Accessibility
+        // screen) — toggling it would switch the guard itself off.
+        if (rowMentionsDataGuard(node)) return false
         // (1) Walk up: the switch is usually an ancestor of the label.
         var cur: AccessibilityNodeInfo? = node
         var depth = 0
@@ -102,6 +156,20 @@ class HotspotGuardService : AccessibilityService() {
         return false
     }
 
+    /** True when this node or any ancestor up to 6 levels mentions our own app. */
+    private fun rowMentionsDataGuard(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth < 6) {
+            val text = cur.text?.toString() ?: ""
+            val desc = cur.contentDescription?.toString() ?: ""
+            if (text.contains("Data Guard") || desc.contains("Data Guard")) return true
+            cur = cur.parent
+            depth++
+        }
+        return false
+    }
+
     /** A switch-like widget: Switch, SwitchBar, CheckBox and OEM variants. */
     private fun isSwitchLike(node: AccessibilityNodeInfo): Boolean {
         val cls = node.className?.toString() ?: ""
@@ -123,6 +191,18 @@ class HotspotGuardService : AccessibilityService() {
     }
 
     companion object {
+        /** Settings apps whose tethering screen the guard may act on. */
+        private val SETTINGS_PACKAGES = setOf(
+            "com.android.settings",
+            "com.vivo.settings",
+            "com.iqoo.settings",
+            "com.coloros.settings",
+            "com.oplus.settings",
+            "com.miui.settings",
+            "com.samsung.android.settings",
+            "com.huawei.android.settings"
+        )
+
         @Volatile
         var pendingOff: Boolean = false
             private set

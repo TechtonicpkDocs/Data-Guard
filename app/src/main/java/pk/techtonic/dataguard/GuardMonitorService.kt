@@ -281,7 +281,7 @@ class GuardMonitorService : Service() {
         const val CHANNEL_ID = "dataguard"
         const val NOTIF_ID = 1001
         const val WARN_NOTIF_ID = 1002
-        const val CHECK_INTERVAL_MS = 60_000L
+        const val CHECK_INTERVAL_MS = 10_000L
 
         const val STATE_GUARD_OFF = 0
         const val STATE_OK = 1
