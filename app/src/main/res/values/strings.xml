@@ -5,7 +5,8 @@
     <string name="status_title">آج کی صورتحال</string>
     <string name="state_ok">انٹرنیٹ چل رہا ہے</string>
     <string name="state_blocked_quota">بلاک ہے — لِمٹ پوری ہو گئی</string>
-    <string name="state_blocked_hotspot">بلاک ہے — ہاٹ اسپاٹ آن ہے</string>
+    <string name="state_blocked_hotspot">ہاٹ اسپاٹ بند کیا جا رہا ہے — آپ کا انٹرنیٹ چل رہا ہے</string>
+    <string name="state_hotspot_noaccess">ہاٹ اسپاٹ آن ہے — Accessibility میں گارڈ آن کریں</string>
     <string name="state_guard_off">گارڈ بند ہے</string>
     <string name="state_no_trial">ٹرائل ختم — لائسنس درکار ہے</string>
     <string name="used_label">استعمال شدہ</string>
@@ -17,6 +18,9 @@
     <string name="grant_usage">استعمال دیکھنے کی اجازت دیں</string>
     <string name="grant_vpn">وی پی این کی اجازت دیں</string>
     <string name="grant_battery">بیٹری کی پابندی ہٹائیں</string>
+    <string name="hotspot_guard">ہاٹ اسپاٹ گارڈ آن کریں</string>
+    <string name="hotspot_guard_desc">ہاٹ اسپاٹ آن ہوتے ہی اسے بند کرنے کے لیے — آپ کا انٹرنیٹ چلتا رہے گا</string>
+    <string name="hotspot_guard_toast">Accessibility کھل گئی ہے — Data Guard آن کریں</string>
     <string name="settings">سیٹنگ — لِمٹ، تاریخ، پن</string>
     <string name="license">لائسنس</string>
     <string name="device_id">ڈیوائس آئی ڈی</string>
@@ -24,7 +28,7 @@
     <string name="license_ok">لائسنس درست ہے</string>
     <string name="license_needed">لائسنس درکار ہے</string>
     <string name="how_title">یہ ایپ کیسے کام کرتی ہے؟</string>
-    <string name="how_text">1۔ ماہانہ لِمٹ لگائیں (مثلاً 40 جی بی) — اس سے روزانہ کی حد خود بن جاتی ہے (40 ÷ 30 = 1.33 جی بی)؛ روزانہ کی حد سیٹنگ سے خود بھی بدلی جا سکتی ہے (GB یا MB میں)۔ روزانہ کی حد رات 12 بجے نئے سرے سے ملتی ہے۔\n2۔ گارڈ آن کریں اور تینوں اجازتیں دے دیں۔\n3۔ لِمٹ پوری ہوتے ہی ایپ اس فون کا پورا انٹرنیٹ بند کر دے گی۔\n4۔ ہاٹ اسپاٹ آن کرتے ہی بھی انٹرنیٹ بند ہو جائے گا — شیئر کرنا بیکار ہو جائے گا۔\n5۔ ایپ ہٹانے یا بند کرنے سے بلاک ختم ہو جاتا ہے — اس لیے گارڈ بند کرنا پن سے محفوظ ہے۔</string>
+    <string name="how_text">1۔ ماہانہ لِمٹ لگائیں (مثلاً 30 جی بی) — اس سے روزانہ کی حد خود بن جاتی ہے (30 ÷ 30 = 1 جی بی)؛ روزانہ کی حد سیٹنگ سے خود بھی بدلی جا سکتی ہے (GB یا MB میں)۔ روزانہ کی حد رات 12 بجے نئے سرے سے ملتی ہے۔\n2۔ گارڈ آن کریں اور اجازتیں دے دیں — استعمال، وی پی این، بیٹری، اور ہاٹ اسپاٹ گارڈ (Accessibility)۔\n3۔ لِمٹ پوری ہوتے ہی ایپ اس فون کا انٹرنیٹ بند کر دے گی — وی پی این صرف لِمٹ پر آن ہوتا ہے، اس سے پہلے نہیں۔\n4۔ ہاٹ اسپاٹ آن ہوتے ہی ایپ اسے خود بند کر دے گی — آپ کا اپنا انٹرنیٹ چلتا رہے گا، کسی کو شیئر نہیں ملے گا۔\n5۔ گارڈ بند کرنے پر وی پی این بھی بند ہو جاتا ہے — گارڈ بند کرنا پن سے محفوظ ہے۔</string>
     <string name="footer">powered by TECHTONICPK (03200989317)</string>
     <string name="pin_title">پن لکھیں</string>
     <string name="pin_wrong">غلط پن</string>

@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 
 /**
@@ -36,6 +37,9 @@ class GuardMonitorService : Service() {
         }
     }
 
+    /** True once the hotspot-off has been fired for the current hotspot-on episode. */
+    private var hotspotOffFired = false
+
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
@@ -54,6 +58,10 @@ class GuardMonitorService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(checkRunnable)
+        // The VPN must never outlive the monitor: if the guard stops,
+        // the kill-switch goes with it, so the VPN can never stay on
+        // after the app/guard is closed.
+        stopVpn()
         try {
             apReceiver?.let { unregisterReceiver(it) }
         } catch (e: Exception) {
@@ -76,12 +84,6 @@ class GuardMonitorService : Service() {
             lastState = STATE_GUARD_OFF
             return
         }
-        if (!LicenseGate.isAllowed(this)) {
-            stopVpn()
-            updateNotification(getString(R.string.state_no_trial))
-            lastState = STATE_NO_LICENSE
-            return
-        }
         val now = System.currentTimeMillis()
         // Daily mode (default): the phone owner's own daily limit, renewed
         // at midnight. Monthly mode: the whole 30-day cycle quota.
@@ -90,11 +92,23 @@ class GuardMonitorService : Service() {
         val limitGb = if (Prefs.dailyMode) Prefs.dailyLimitGb else Prefs.quotaGb
         val quotaBytes = (limitGb * 1024.0 * 1024.0 * 1024.0).toLong()
         val hotspot = HotspotWatcher.isApOn(this)
+        if (!hotspot) hotspotOffFired = false
         when {
             hotspot -> {
-                startVpn()
-                updateNotification(getString(R.string.state_blocked_hotspot))
-                lastState = STATE_BLOCKED_HOTSPOT
+                // No VPN for the hotspot anymore: a VPN only blocks THIS
+                // phone's own internet, while hotspot clients bypass it
+                // entirely (their traffic never enters the VPN). So the
+                // hotspot itself is switched off instead, and the
+                // owner's internet keeps working until the data limit.
+                stopVpn()
+                if (HotspotGuardService.isEnabled(this)) {
+                    triggerHotspotOff()
+                    updateNotification(getString(R.string.state_blocked_hotspot))
+                    lastState = STATE_BLOCKED_HOTSPOT
+                } else {
+                    updateNotification(getString(R.string.state_hotspot_noaccess))
+                    lastState = STATE_HOTSPOT_NOACCESS
+                }
             }
             used >= 0 && used >= quotaBytes -> {
                 startVpn()
@@ -147,6 +161,29 @@ class GuardMonitorService : Service() {
         try {
             startService(Intent(this, GuardVpnService::class.java))
         } catch (e: Exception) {
+        }
+    }
+
+    /**
+     * Switch the hotspot itself off (once per hotspot-on episode):
+     * arm the accessibility guard, then open the tethering settings
+     * so the guard can tap the hotspot switch off.
+     */
+    private fun triggerHotspotOff() {
+        if (hotspotOffFired) return
+        hotspotOffFired = true
+        HotspotGuardService.requestOff()
+        try {
+            val i = Intent(Settings.ACTION_TETHER_SETTINGS)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+        } catch (e: Exception) {
+            try {
+                val i = Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(i)
+            } catch (e2: Exception) {
+            }
         }
     }
 
@@ -245,6 +282,7 @@ class GuardMonitorService : Service() {
         const val STATE_BLOCKED_QUOTA = 2
         const val STATE_BLOCKED_HOTSPOT = 3
         const val STATE_NO_LICENSE = 4
+        const val STATE_HOTSPOT_NOACCESS = 5
 
         @Volatile
         var lastState: Int = STATE_GUARD_OFF

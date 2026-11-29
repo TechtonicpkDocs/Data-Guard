@@ -123,15 +123,6 @@ object LicenseGate {
         return ((left + DAY_MS - 1) / DAY_MS).toInt()
     }
 
-    /** Re-verifies the stored key every time (cheap RSA check, no network). */
-    fun isLicensed(ctx: Context): Boolean {
-        val key = Prefs.licenseKey
-        if (key.isBlank()) return false
-        val r = LicenseVerifier.verify(key, DeviceId.id(ctx))
-        if (!r.valid) return false
-        if (r.expiresAt <= System.currentTimeMillis()) return false
-        return true
-    }
-
-    fun isAllowed(ctx: Context): Boolean = isTrialActive() || isLicensed(ctx)
+    /** License removed by the owner (29 Nov 2026): the app runs without a key. */
+    fun isAllowed(ctx: Context): Boolean = true
 }

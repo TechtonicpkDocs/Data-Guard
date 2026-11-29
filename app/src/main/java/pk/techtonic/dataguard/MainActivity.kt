@@ -30,8 +30,7 @@ import java.util.Locale
  *
  * The guard enforces the monthly mobile-data quota and the no-hotspot
  * rule on THIS phone. Turning the guard off or changing settings needs
- * the guard PIN (default 1234). The business license is TPK1
- * (7-day trial, then a key from TECHTONICPK).
+ * the guard PIN (default 1234). No license: the app runs without a key.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -42,12 +41,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvRemaining: TextView
     private lateinit var tvDaysLeft: TextView
     private lateinit var tvQuota: TextView
-    private lateinit var tvLicenseStatus: TextView
     private lateinit var tvDeviceId: TextView
     private lateinit var btnGuard: Button
     private lateinit var btnUsageAccess: Button
     private lateinit var btnVpnPermission: Button
     private lateinit var btnBatteryOpt: Button
+    private lateinit var btnHotspotGuard: Button
 
     private var lastSpeedBytes = -1L
     private var lastSpeedTime = 0L
@@ -74,7 +73,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
-        LicenseVerifier.init(this)
         setContentView(R.layout.activity_main)
 
         if (Prefs.firstRunMs == 0L) Prefs.firstRunMs = System.currentTimeMillis()
@@ -87,14 +85,13 @@ class MainActivity : AppCompatActivity() {
         tvRemaining = findViewById(R.id.tvRemaining)
         tvDaysLeft = findViewById(R.id.tvDaysLeft)
         tvQuota = findViewById(R.id.tvQuota)
-        tvLicenseStatus = findViewById(R.id.tvLicenseStatus)
         tvDeviceId = findViewById(R.id.tvDeviceId)
         btnGuard = findViewById(R.id.btnGuard)
         btnUsageAccess = findViewById(R.id.btnUsageAccess)
         btnVpnPermission = findViewById(R.id.btnVpnPermission)
         btnBatteryOpt = findViewById(R.id.btnBatteryOpt)
+        btnHotspotGuard = findViewById(R.id.btnHotspotGuard)
 
-        findViewById<Button>(R.id.btnLicense).setOnClickListener { showLicenseDialog() }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { askPinThen { showSettingsDialog() } }
         btnGuard.setOnClickListener { onGuardButton() }
         btnUsageAccess.setOnClickListener {
@@ -103,6 +100,10 @@ class MainActivity : AppCompatActivity() {
         }
         btnVpnPermission.setOnClickListener { requestVpnPermission() }
         btnBatteryOpt.setOnClickListener { requestBatteryOpt() }
+        btnHotspotGuard.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            Toast.makeText(this, getString(R.string.hotspot_guard_toast), Toast.LENGTH_LONG).show()
+        }
 
         tvDeviceId.setOnClickListener {
             val id = DeviceId.id(this)
@@ -159,11 +160,12 @@ class MainActivity : AppCompatActivity() {
 
         val stateText = when {
             !Prefs.guardEnabled -> getString(R.string.state_guard_off)
-            !LicenseGate.isAllowed(this) -> getString(R.string.state_no_trial)
             GuardMonitorService.lastState == GuardMonitorService.STATE_BLOCKED_QUOTA ->
                 getString(R.string.state_blocked_quota)
             GuardMonitorService.lastState == GuardMonitorService.STATE_BLOCKED_HOTSPOT ->
                 getString(R.string.state_blocked_hotspot)
+            GuardMonitorService.lastState == GuardMonitorService.STATE_HOTSPOT_NOACCESS ->
+                getString(R.string.state_hotspot_noaccess)
             else -> getString(R.string.state_ok)
         }
         tvState.text = stateText
@@ -185,21 +187,13 @@ class MainActivity : AppCompatActivity() {
         tvQuota.text = if (daily) "روزانہ لِمٹ: " + formatGbShort(Prefs.dailyLimitGb) + " — رات 12 بجے نئی حد"
             else "ماہانہ لِمٹ: " + formatGbShort(Prefs.quotaGb) + " — سائیکل: " + df.format(java.util.Date(Prefs.cycleStartMs))
 
-        val licText = when {
-            LicenseGate.isLicensed(this) ->
-                "لائسنس درست ہے (" + Prefs.licenseType + ") — " +
-                    df.format(java.util.Date(Prefs.licenseExpiresAt)) + " تک"
-            LicenseGate.isTrialActive() ->
-                "ٹرائل جاری ہے — " + LicenseGate.trialDaysLeft() + " دن باقی"
-            else -> "ٹرائل ختم — لائسنس درکار ہے"
-        }
-        tvLicenseStatus.text = licText
         tvDeviceId.text = getString(R.string.device_id) + ": " + DeviceId.id(this) + "  (چھونے سے کاپی ہو جائے گی)"
 
         btnGuard.text = if (Prefs.guardEnabled) getString(R.string.guard_off) else getString(R.string.guard_on)
         btnUsageAccess.text = (if (DataUsageHelper.hasUsageAccess(this)) "✓ " else "") + getString(R.string.grant_usage)
         btnVpnPermission.text = (if (VpnService.prepare(this) == null) "✓ " else "") + getString(R.string.grant_vpn)
         btnBatteryOpt.text = (if (isIgnoringBatteryOpt()) "✓ " else "") + getString(R.string.grant_battery)
+        btnHotspotGuard.text = (if (HotspotGuardService.isEnabled(this)) "✓ " else "") + getString(R.string.hotspot_guard)
     }
 
     /** "40.00" -> "40", "1.30" -> "1.3" (for the GB/MB toggle display). */
@@ -244,11 +238,6 @@ class MainActivity : AppCompatActivity() {
     private fun onGuardButton() {
         if (Prefs.guardEnabled) {
             askPinThen { setGuard(false) }
-            return
-        }
-        if (!LicenseGate.isAllowed(this)) {
-            Toast.makeText(this, "پہلے ٹرائل یا لائسنس درکار ہے", Toast.LENGTH_LONG).show()
-            showLicenseDialog()
             return
         }
         if (!DataUsageHelper.hasUsageAccess(this)) {
@@ -436,47 +425,5 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
-    }
-
-    // ------------------------------------------------------------------
-    // License (TPK1)
-    // ------------------------------------------------------------------
-
-    private fun showLicenseDialog() {
-        val input = EditText(this)
-        input.hint = "TPK1....."
-        AlertDialog.Builder(this)
-            .setTitle(R.string.license_enter)
-            .setMessage("لائسنس کی مالک سے لیں — ڈیوائس آئی ڈی اوپر لکھی ہے۔")
-            .setView(input)
-            .setPositiveButton(R.string.save) { _, _ ->
-                val key = input.text.toString().trim()
-                if (key.isEmpty()) return@setPositiveButton
-                val r = LicenseVerifier.verify(key, DeviceId.id(this))
-                if (!r.valid) {
-                    Toast.makeText(this, "لائسنس درست نہیں: " + licenseReasonUrdu(r.reason), Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                Prefs.licenseKey = key
-                Prefs.licenseExpiresAt = r.expiresAt
-                Prefs.licenseType = r.type
-                Toast.makeText(this, R.string.license_saved, Toast.LENGTH_LONG).show()
-                refresh()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    private fun licenseReasonUrdu(reason: String): String {
-        return when (reason) {
-            "bad_format" -> "غلط فارمیٹ"
-            "bad_payload" -> "لائسنس پڑھا نہیں جا سکا"
-            "bad_signature" -> "جعلی یا غلط لائسنس"
-            "expired" -> "لائسنس ختم ہو گیا"
-            "device_mismatch" -> "یہ لائسنس اس ڈیوائس کا نہیں"
-            "wrong_product" -> "یہ لائسنس کسی اور ایپ کا ہے"
-            "clock_rollback" -> "فون کی تاریخ پیچھے ہے"
-            else -> reason
-        }
     }
 }

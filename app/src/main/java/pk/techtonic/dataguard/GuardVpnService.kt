@@ -24,6 +24,14 @@ class GuardVpnService : VpnService() {
     private var tunFd: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Prefs.init(this)
+        // Anti-resurrection: if the guard is off, never establish the
+        // VPN — a system restart of this START_STICKY service must not
+        // bring the kill-switch back after the user closed the guard.
+        if (!Prefs.guardEnabled) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (tunFd == null) {
             try {
                 val builder = Builder()
