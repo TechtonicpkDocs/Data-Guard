@@ -22,8 +22,11 @@ import android.widget.Toast
  *
  * Flow: GuardMonitorService detects the hotspot on -> sets pendingOff
  * and opens the tethering settings -> this service finds the hotspot
- * switch on that screen and taps it off. The owner's own internet is
- * never touched and keeps working until the data limit is reached.
+ * switch on that screen and taps it off. On Vivo the "Wi-Fi hotspot"
+ * row is a sub-menu, not a switch: the service taps the row to open
+ * its screen, then taps the switch there (still armed, so the next
+ * window event finishes the job). The owner's own internet is never
+ * touched and keeps working until the data limit is reached.
  *
  * Android only lets the USER enable an accessibility service
  * (Settings -> Accessibility -> Data Guard). Until it is enabled the
@@ -129,7 +132,12 @@ class HotspotGuardService : AccessibilityService() {
         var depth = 0
         while (cur != null && depth < 6) {
             if (isSwitchLike(cur)) {
-                if (!cur.isChecked) return true // already off — job done
+                // An OFF switch only means "job done" when it belongs to
+                // the HOTSPOT row itself. The USB / Bluetooth / Ethernet
+                // tethering switches are also OFF on this screen — on
+                // Vivo they made the guard stop searching before it
+                // ever reached the Wi-Fi hotspot row (v1.0.4 bug).
+                if (!cur.isChecked) return rowMentionsHotspot(node)
                 return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             }
             cur = cur.parent
@@ -137,21 +145,35 @@ class HotspotGuardService : AccessibilityService() {
         }
         // (2) Walk down: on some UIs the switch is a sibling/descendant
         // of the label (same row, next child) rather than an ancestor.
-        if (clickSwitchInSubtree(node, 0)) return true
+        val hotspotRow = rowMentionsHotspot(node)
+        if (clickSwitchInSubtree(node, 0, hotspotRow)) return true
         var parent: AccessibilityNodeInfo? = node.parent
         var pd = 0
         while (parent != null && pd < 3) {
-            if (clickSwitchInSubtree(parent, 0)) return true
+            if (clickSwitchInSubtree(parent, 0, hotspotRow)) return true
             parent = parent.parent
             pd++
         }
-        // (3) No switch found: tap the label row itself.
+        // (3) No switch on this screen: on Vivo the "Wi-Fi hotspot"
+        // row is a sub-menu (>) — the real switch lives one screen
+        // deeper. Tap the row to open it; the guard is still armed,
+        // so the next window event will find the switch there.
+        // Try the row itself, then any clickable ancestor, then any
+        // clickable node under the row (e.g. the > arrow).
+        if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         var row: AccessibilityNodeInfo? = node
         var d = 0
         while (row != null && d < 6) {
             if (row.isClickable) return row.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             row = row.parent
             d++
+        }
+        var anc: AccessibilityNodeInfo? = node.parent
+        var ad = 0
+        while (anc != null && ad < 3) {
+            if (clickAnyClickable(anc, 0)) return true
+            anc = anc.parent
+            ad++
         }
         return false
     }
@@ -176,16 +198,41 @@ class HotspotGuardService : AccessibilityService() {
         return cls.contains("Switch") || cls.contains("CheckBox")
     }
 
-    /** Find a checked switch anywhere under this node (depth-limited). */
-    private fun clickSwitchInSubtree(node: AccessibilityNodeInfo, depth: Int): Boolean {
+    /** True when this node or an ancestor up to 6 levels mentions "hotspot". */
+    private fun rowMentionsHotspot(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth < 6) {
+            val text = (cur.text?.toString() ?: "") + " " + (cur.contentDescription?.toString() ?: "")
+            if (text.contains("hotspot", ignoreCase = true) || text.contains("ہاٹ اسپاٹ")) return true
+            cur = cur.parent
+            depth++
+        }
+        return false
+    }
+
+    /** Click the first clickable node under this node (depth-limited). */
+    private fun clickAnyClickable(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 3) return false
+        if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (clickAnyClickable(child, depth + 1)) return true
+        }
+        return false
+    }
+
+    /** Find a checked switch anywhere under this node (depth-limited).
+     * An OFF switch counts as done only on a hotspot row — see (1). */
+    private fun clickSwitchInSubtree(node: AccessibilityNodeInfo, depth: Int, hotspotRow: Boolean): Boolean {
         if (depth > 3) return false
         if (isSwitchLike(node)) {
-            if (!node.isChecked) return true // already off — job done
+            if (!node.isChecked) return hotspotRow
             return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (clickSwitchInSubtree(child, depth + 1)) return true
+            if (clickSwitchInSubtree(child, depth + 1, hotspotRow)) return true
         }
         return false
     }

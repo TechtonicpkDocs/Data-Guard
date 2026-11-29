@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
         pinInput.hint = "New PIN (leave empty to keep the current one)"
         layout.addView(pinInput)
 
-        // Icon hide (PIN-protected: only reachable from this dialog).
+        // Icon hide (PIN-protected).
         // The icon disappears from the launcher; the guard keeps running.
         // Secret code *#*#786#*#* brings it back (SecretCodeReceiver).
         val hideBtn = Button(this)
@@ -465,16 +465,26 @@ class MainActivity : AppCompatActivity() {
     private fun confirmHideIcon() {
         AlertDialog.Builder(this)
             .setTitle("Hide App Icon?")
-            .setMessage("The app icon will disappear from the launcher, but the guard will keep running.\n\nTo bring it back, dial this code in the dialer:\n*#*#786#*#*")
+            .setMessage("The app icon will disappear from the launcher, but the guard will keep running.\n\nTo bring it back, dial this code in the dialer:\n*#*#786#*#*\n\nIf the icon is still visible, restart the phone once.")
             .setPositiveButton("Hide") { _, _ -> hideAppIcon() }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
+    /**
+     * Hide the launcher icon (PIN-protected).
+     *
+     * The icon is hidden by disabling the LAUNCHER ALIAS, not the
+     * activity itself: on Vivo/Oppo/Miui launchers, disabling the
+     * activity leaves the icon cached in the app drawer, while the
+     * alias toggle is picked up at once (v1.0.4 bug — icon stayed
+     * visible in the apps menu). MainActivity stays enabled, so the
+     * re-open notification can still open it.
+     */
     private fun hideAppIcon() {
         try {
             val pm = packageManager
-            val comp = ComponentName(this, MainActivity::class.java)
+            val comp = ComponentName(packageName, "$packageName.LauncherAlias")
             pm.setComponentEnabledSetting(
                 comp,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,

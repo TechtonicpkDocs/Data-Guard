@@ -15,9 +15,10 @@ import androidx.core.app.NotificationCompat
  * Secret re-open code: dial *#*#786#*#* in the phone dialer.
  *
  * When the owner hides the app icon ("Hide App Icon" button),
- * the launcher icon disappears but the guard keeps running in the
- * background. This receiver brings the icon back: it re-enables
- * MainActivity and posts a notification — tapping it opens the app.
+ * the launcher alias is disabled so the icon disappears, but the
+ * guard keeps running in the background. This receiver brings the
+ * icon back: it re-enables the alias and posts a notification —
+ * tapping it opens the app.
  * (Starting an activity straight from a background receiver is blocked
  * on Android 10+, so the notification tap is the reliable way in.)
  *
@@ -29,10 +30,10 @@ import androidx.core.app.NotificationCompat
 class SecretCodeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
-        // Bring the launcher icon back.
+        // Bring the launcher icon back (re-enable the alias).
         try {
             val pm = context.packageManager
-            val comp = ComponentName(context, MainActivity::class.java)
+            val comp = ComponentName(context.packageName, context.packageName + ".LauncherAlias")
             pm.setComponentEnabledSetting(
                 comp,
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,

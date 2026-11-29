@@ -20,12 +20,25 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true" />
+
+        <!-- Launcher icon lives on this alias, not on the activity:
+             hiding the icon disables the alias (v1.0.5 — disabling the
+             activity itself left the icon cached in Vivo's app drawer).
+             MainActivity stays enabled so the re-open notification can
+             always open it. -->
+        <activity-alias
+            android:name=".LauncherAlias"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- Kill-switch VPN: established only when the quota is used up
              or the hotspot is on. It forwards NO packets by design. -->
