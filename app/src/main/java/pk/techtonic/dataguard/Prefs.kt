@@ -56,6 +56,29 @@ object Prefs {
     var trafficBaseline: Long
         get() = sp.getLong("traffic_baseline", -1L)
         set(v) = sp.edit().putLong("traffic_baseline", v).apply()
+
+    /** Daily limit on/off. Default ON: the monthly quota is split per day. */
+    var dailyMode: Boolean
+        get() = sp.getBoolean("daily_mode", true)
+        set(v) = sp.edit().putBoolean("daily_mode", v).apply()
+
+    /**
+     * Daily limit in GB, set by the phone owner himself.
+     * Never set yet = monthly quota / 30 (e.g. 40 GB -> 1.33 GB/day).
+     */
+    var dailyLimitGb: Double
+        get() = sp.getString("daily_limit_gb", null)?.toDoubleOrNull() ?: (quotaGb / 30.0)
+        set(v) = sp.edit().putString("daily_limit_gb", v.toString()).apply()
+
+    /** TrafficStats fallback baseline for TODAY (rx+tx bytes at midnight). */
+    var dailyTrafficBaseline: Long
+        get() = sp.getLong("daily_traffic_baseline", -1L)
+        set(v) = sp.edit().putLong("daily_traffic_baseline", v).apply()
+
+    /** The day (yyyy-MM-dd) the daily fallback baseline belongs to. */
+    var dailyBaselineDay: String
+        get() = sp.getString("daily_baseline_day", "") ?: ""
+        set(v) = sp.edit().putString("daily_baseline_day", v).apply()
 }
 
 /** Fleet device id: raw ANDROID_ID (same derivation as every TECHTONICPK app). */

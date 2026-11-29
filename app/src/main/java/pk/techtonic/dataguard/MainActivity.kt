@@ -140,8 +140,11 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         ensureCurrentCycle(this)
         val now = System.currentTimeMillis()
-        val used = DataUsageHelper.usedBytes(this, Prefs.cycleStartMs, now)
-        val quotaBytes = (Prefs.quotaGb * 1024.0 * 1024.0 * 1024.0).toLong()
+        val daily = Prefs.dailyMode
+        val used = if (daily) DataUsageHelper.usedBytesToday(this)
+            else DataUsageHelper.usedBytes(this, Prefs.cycleStartMs, now)
+        val limitGb = if (daily) Prefs.dailyLimitGb else Prefs.quotaGb
+        val quotaBytes = (limitGb * 1024.0 * 1024.0 * 1024.0).toLong()
         val remaining = if (used >= 0) (quotaBytes - used).coerceAtLeast(0) else -1L
         val elapsedDays = ((now - Prefs.cycleStartMs) / (24L * 3600 * 1000)).toInt().coerceIn(0, 30)
         val daysLeft = (30 - elapsedDays).coerceAtLeast(0)
@@ -161,11 +164,12 @@ class MainActivity : AppCompatActivity() {
             else getColor(R.color.red)
         )
 
-        tvUsed.text = "استعمال شدہ: " + formatGb(used) + " GB"
-        tvRemaining.text = "باقی: " + formatGb(remaining) + " GB"
+        tvUsed.text = (if (daily) "آج استعمال شدہ: " else "استعمال شدہ: ") + formatGb(used) + " GB"
+        tvRemaining.text = (if (daily) "آج باقی: " else "باقی: ") + formatGb(remaining) + " GB"
         tvDaysLeft.text = "دن باقی: " + daysLeft
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        tvQuota.text = "ماہانہ لِمٹ: " + Prefs.quotaGb + " GB — سائیکل: " + df.format(java.util.Date(Prefs.cycleStartMs))
+        tvQuota.text = if (daily) "روزانہ لِمٹ: " + Prefs.dailyLimitGb + " GB — رات 12 بجے نئی حد"
+            else "ماہانہ لِمٹ: " + Prefs.quotaGb + " GB — سائیکل: " + df.format(java.util.Date(Prefs.cycleStartMs))
 
         val licText = when {
             LicenseGate.isLicensed(this) ->
@@ -321,6 +325,17 @@ class MainActivity : AppCompatActivity() {
         quotaInput.hint = "ماہانہ لِمٹ (GB)"
         layout.addView(quotaInput)
 
+        val dailyCheck = android.widget.CheckBox(this)
+        dailyCheck.text = "روزانہ حد لگائیں (رات 12 بجے نئی حد)"
+        dailyCheck.isChecked = Prefs.dailyMode
+        layout.addView(dailyCheck)
+
+        val dailyInput = EditText(this)
+        dailyInput.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        dailyInput.setText(Prefs.dailyLimitGb.toString())
+        dailyInput.hint = "روزانہ لِمٹ (GB) — خود سیٹ کریں"
+        layout.addView(dailyInput)
+
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val dateInput = EditText(this)
         dateInput.setText(df.format(java.util.Date(Prefs.cycleStartMs)))
@@ -338,6 +353,9 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.save) { _, _ ->
                 val q = quotaInput.text.toString().toDoubleOrNull()
                 if (q != null && q > 0) Prefs.quotaGb = q
+                Prefs.dailyMode = dailyCheck.isChecked
+                val dq = dailyInput.text.toString().toDoubleOrNull()
+                if (dq != null && dq > 0) Prefs.dailyLimitGb = dq
                 try {
                     val d = df.parse(dateInput.text.toString().trim())
                     if (d != null) {

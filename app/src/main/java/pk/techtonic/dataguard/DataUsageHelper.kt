@@ -68,6 +68,29 @@ object DataUsageHelper {
         if (v >= 0) return v
         return usedBytesFallback(ctx)
     }
+
+    /** Mobile bytes used since midnight today (auto-renews at 00:00). */
+    fun usedBytesToday(ctx: Context): Long {
+        val now = System.currentTimeMillis()
+        val v = usedBytesMobile(ctx, startOfToday(now), now)
+        if (v >= 0) return v
+        return usedBytesTodayFallback(ctx)
+    }
+
+    /** TrafficStats fallback for today: re-baselines itself at midnight. */
+    fun usedBytesTodayFallback(ctx: Context): Long {
+        val now = TrafficStats.getMobileRxBytes() + TrafficStats.getMobileTxBytes()
+        if (now < 0) return -1L
+        val df = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val today = df.format(java.util.Date(System.currentTimeMillis()))
+        val base = Prefs.dailyTrafficBaseline
+        if (Prefs.dailyBaselineDay != today || base < 0 || now < base) {
+            Prefs.dailyTrafficBaseline = now
+            Prefs.dailyBaselineDay = today
+            return 0L
+        }
+        return now - base
+    }
 }
 
 /** Rolls the 30-day cycle forward when it has ended. Call before any reading. */

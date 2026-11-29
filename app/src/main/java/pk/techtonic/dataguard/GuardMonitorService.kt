@@ -83,8 +83,12 @@ class GuardMonitorService : Service() {
             return
         }
         val now = System.currentTimeMillis()
-        val used = DataUsageHelper.usedBytes(this, Prefs.cycleStartMs, now)
-        val quotaBytes = (Prefs.quotaGb * 1024.0 * 1024.0 * 1024.0).toLong()
+        // Daily mode (default): the phone owner's own daily limit, renewed
+        // at midnight. Monthly mode: the whole 30-day cycle quota.
+        val used = if (Prefs.dailyMode) DataUsageHelper.usedBytesToday(this)
+            else DataUsageHelper.usedBytes(this, Prefs.cycleStartMs, now)
+        val limitGb = if (Prefs.dailyMode) Prefs.dailyLimitGb else Prefs.quotaGb
+        val quotaBytes = (limitGb * 1024.0 * 1024.0 * 1024.0).toLong()
         val hotspot = HotspotWatcher.isApOn(this)
         when {
             hotspot -> {
