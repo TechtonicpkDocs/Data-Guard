@@ -34,11 +34,41 @@ object HotspotWatcher {
     }
 
     fun isApOn(ctx: Context): Boolean {
-        return try {
+        // (1) Hidden WifiManager.isWifiApEnabled() via reflection.
+        try {
             val wifi = ctx.applicationContext
                 .getSystemService(Context.WIFI_SERVICE) as WifiManager
             val m = WifiManager::class.java.getMethod("isWifiApEnabled")
-            (m.invoke(wifi) as? Boolean) ?: false
+            if ((m.invoke(wifi) as? Boolean) == true) return true
+        } catch (e: Exception) {
+        }
+        // (2) Fallback — no hidden API, no permission: when the hotspot
+        // is on, Android brings up a soft-AP interface on a tether
+        // subnet (usually 192.168.43.x). The hidden method above is
+        // missing or blocked on some phones (Vivo), so this scan is
+        // the detector that keeps working there.
+        return hasTetherInterface()
+    }
+
+    /** True when an interface is up on a known Android tether subnet. */
+    private fun hasTetherInterface(): Boolean {
+        return try {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (ifaces.hasMoreElements()) {
+                val ni = ifaces.nextElement()
+                if (!ni.isUp) continue
+                val addrs = ni.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val a = addrs.nextElement()
+                    if (a is java.net.Inet4Address) {
+                        val ip = a.hostAddress ?: continue
+                        if (ip.startsWith("192.168.43.") ||
+                            ip.startsWith("192.168.137.") ||
+                            ip.startsWith("192.168.49.")) return true
+                    }
+                }
+            }
+            false
         } catch (e: Exception) {
             false
         }

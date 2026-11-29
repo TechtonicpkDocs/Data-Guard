@@ -36,9 +36,10 @@ class HotspotGuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!pendingOff || event == null) return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg != SETTINGS_PACKAGE) return
         val root = rootInActiveWindow ?: return
+        // No package filter on purpose: on some phones (Vivo) the
+        // tethering screen lives outside com.android.settings, and the
+        // arm only lasts 120s right after we opened settings ourselves.
         if (trySwitchHotspotOff(root)) {
             pendingOff = false
             handler.removeCallbacks(clearRunnable)
@@ -50,7 +51,10 @@ class HotspotGuardService : AccessibilityService() {
 
     /** Find the hotspot switch on the tethering screen and tap it off. */
     private fun trySwitchHotspotOff(root: AccessibilityNodeInfo): Boolean {
-        val labels = arrayOf("hotspot", "ہاٹ اسپاٹ")
+        val labels = arrayOf(
+            "hotspot", "ہاٹ اسپاٹ", "tether", "portable",
+            "personal", "ٹیچر", "شیئر"
+        )
         for (label in labels) {
             val nodes = try {
                 root.findAccessibilityNodeInfosByText(label)
@@ -66,18 +70,28 @@ class HotspotGuardService : AccessibilityService() {
 
     /** Walk up from a label node to its switch; tap it only if it is ON. */
     private fun clickHotspotSwitch(node: AccessibilityNodeInfo): Boolean {
+        // (1) Walk up: the switch is usually an ancestor of the label.
         var cur: AccessibilityNodeInfo? = node
         var depth = 0
         while (cur != null && depth < 6) {
-            val cls = cur.className?.toString() ?: ""
-            if (cls == "android.widget.Switch") {
+            if (isSwitchLike(cur)) {
                 if (!cur.isChecked) return true // already off — job done
                 return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             }
             cur = cur.parent
             depth++
         }
-        // No switch above the label: tap the label row itself.
+        // (2) Walk down: on some UIs the switch is a sibling/descendant
+        // of the label (same row, next child) rather than an ancestor.
+        if (clickSwitchInSubtree(node, 0)) return true
+        var parent: AccessibilityNodeInfo? = node.parent
+        var pd = 0
+        while (parent != null && pd < 3) {
+            if (clickSwitchInSubtree(parent, 0)) return true
+            parent = parent.parent
+            pd++
+        }
+        // (3) No switch found: tap the label row itself.
         var row: AccessibilityNodeInfo? = node
         var d = 0
         while (row != null && d < 6) {
@@ -88,9 +102,27 @@ class HotspotGuardService : AccessibilityService() {
         return false
     }
 
-    companion object {
-        const val SETTINGS_PACKAGE = "com.android.settings"
+    /** A switch-like widget: Switch, SwitchBar, CheckBox and OEM variants. */
+    private fun isSwitchLike(node: AccessibilityNodeInfo): Boolean {
+        val cls = node.className?.toString() ?: ""
+        return cls.contains("Switch") || cls.contains("CheckBox")
+    }
 
+    /** Find a checked switch anywhere under this node (depth-limited). */
+    private fun clickSwitchInSubtree(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 3) return false
+        if (isSwitchLike(node)) {
+            if (!node.isChecked) return true // already off — job done
+            return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (clickSwitchInSubtree(child, depth + 1)) return true
+        }
+        return false
+    }
+
+    companion object {
         @Volatile
         var pendingOff: Boolean = false
             private set
@@ -102,7 +134,7 @@ class HotspotGuardService : AccessibilityService() {
         fun requestOff() {
             pendingOff = true
             staticHandler.removeCallbacks(staticClear)
-            staticHandler.postDelayed(staticClear, 45_000)
+            staticHandler.postDelayed(staticClear, 120_000)
         }
 
         /** True when the user has enabled Data Guard in Accessibility settings. */

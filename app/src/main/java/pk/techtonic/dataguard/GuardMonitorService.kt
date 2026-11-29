@@ -37,8 +37,11 @@ class GuardMonitorService : Service() {
         }
     }
 
-    /** True once the hotspot-off has been fired for the current hotspot-on episode. */
-    private var hotspotOffFired = false
+    /** Last time the hotspot-off was fired (ms). Re-fired every 20s while
+     * the hotspot stays on — one shot is not enough: on some phones the
+     * settings screen opens slowly or the switch is not found the first
+     * time, and the old once-per-episode flag then never retried. */
+    private var lastHotspotOffFireMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -92,7 +95,7 @@ class GuardMonitorService : Service() {
         val limitGb = if (Prefs.dailyMode) Prefs.dailyLimitGb else Prefs.quotaGb
         val quotaBytes = (limitGb * 1024.0 * 1024.0 * 1024.0).toLong()
         val hotspot = HotspotWatcher.isApOn(this)
-        if (!hotspot) hotspotOffFired = false
+        if (!hotspot) lastHotspotOffFireMs = 0L
         when {
             hotspot -> {
                 // No VPN for the hotspot anymore: a VPN only blocks THIS
@@ -165,13 +168,14 @@ class GuardMonitorService : Service() {
     }
 
     /**
-     * Switch the hotspot itself off (once per hotspot-on episode):
-     * arm the accessibility guard, then open the tethering settings
-     * so the guard can tap the hotspot switch off.
+     * Switch the hotspot itself off. Re-fired every 20s while the hotspot
+     * stays on: arm the accessibility guard, then open the tethering
+     * settings so the guard can tap the hotspot switch off.
      */
     private fun triggerHotspotOff() {
-        if (hotspotOffFired) return
-        hotspotOffFired = true
+        val now = System.currentTimeMillis()
+        if (now - lastHotspotOffFireMs < 20_000L) return
+        lastHotspotOffFireMs = now
         HotspotGuardService.requestOff()
         try {
             // NOTE: Settings.ACTION_TETHER_SETTINGS does not exist in the
