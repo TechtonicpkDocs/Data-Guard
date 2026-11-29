@@ -9,4 +9,6 @@
     <color name="grey">#78909C</color>
     <color name="card">#FFFFFF</color>
     <color name="bg">#EEF5EE</color>
+    <color name="text_dark">#17211A</color>
+    <color name="text_muted">#64748B</color>
 </resources>

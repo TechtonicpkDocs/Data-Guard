@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnVpnPermission: Button
     private lateinit var btnBatteryOpt: Button
     private lateinit var btnHotspotGuard: Button
+    private lateinit var btnHideIcon: Button
 
     private var lastSpeedBytes = -1L
     private var lastSpeedTime = 0L
@@ -65,7 +66,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) {
         refresh()
-        Toast.makeText(this, "وی پی این اجازت چیک ہو گئی", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "VPN permission checked", Toast.LENGTH_SHORT).show()
     }
 
     private val notifLauncher = registerForActivityResult(
@@ -93,12 +94,14 @@ class MainActivity : AppCompatActivity() {
         btnVpnPermission = findViewById(R.id.btnVpnPermission)
         btnBatteryOpt = findViewById(R.id.btnBatteryOpt)
         btnHotspotGuard = findViewById(R.id.btnHotspotGuard)
+        btnHideIcon = findViewById(R.id.btnHideIcon)
 
         findViewById<Button>(R.id.btnSettings).setOnClickListener { askPinThen { showSettingsDialog() } }
+        btnHideIcon.setOnClickListener { askPinThen { confirmHideIcon() } }
         btnGuard.setOnClickListener { onGuardButton() }
         btnUsageAccess.setOnClickListener {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            Toast.makeText(this, "Data Guard Pro کو Usage access آن کریں", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Turn on Usage access for Data Guard Pro", Toast.LENGTH_LONG).show()
         }
         btnVpnPermission.setOnClickListener { requestVpnPermission() }
         btnBatteryOpt.setOnClickListener { requestBatteryOpt() }
@@ -111,15 +114,15 @@ class MainActivity : AppCompatActivity() {
             val id = DeviceId.id(this)
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("device id", id))
-            Toast.makeText(this, "ڈیوائس آئی ڈی کاپی ہو گئی", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Device ID copied", Toast.LENGTH_SHORT).show()
         }
 
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 AlertDialog.Builder(this@MainActivity)
-                    .setMessage("ایپ بند کر دیں؟ گارڈ چلتا رہے گا۔")
-                    .setPositiveButton("ہاں") { _, _ -> finish() }
-                    .setNegativeButton("نہیں", null)
+                    .setMessage("Close the app? The guard will keep running.")
+                    .setPositiveButton(R.string.yes) { _, _ -> finish() }
+                    .setNegativeButton(R.string.no, null)
                     .show()
             }
         })
@@ -196,14 +199,14 @@ class MainActivity : AppCompatActivity() {
         meterView.setProgress(frac, blocked)
         tvSpeed.text = currentSpeedText()
 
-        tvUsed.text = (if (daily) "آج استعمال شدہ: " else "استعمال شدہ: ") + formatBytesShort(used)
-        tvRemaining.text = (if (daily) "آج باقی: " else "باقی: ") + formatBytesShort(remaining)
-        tvDaysLeft.text = "دن باقی: " + daysLeft
+        tvUsed.text = formatBytesShort(used)
+        tvRemaining.text = formatBytesShort(remaining)
+        tvDaysLeft.text = daysLeft.toString()
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        tvQuota.text = if (daily) "روزانہ لِمٹ: " + formatGbShort(Prefs.dailyLimitGb) + " — رات 12 بجے نئی حد"
-            else "ماہانہ لِمٹ: " + formatGbShort(Prefs.quotaGb) + " — سائیکل: " + df.format(java.util.Date(Prefs.cycleStartMs))
+        tvQuota.text = if (daily) "Daily limit: " + formatGbShort(Prefs.dailyLimitGb) + " — renews at midnight"
+            else "Monthly limit: " + formatGbShort(Prefs.quotaGb) + " — cycle: " + df.format(java.util.Date(Prefs.cycleStartMs))
 
-        tvDeviceId.text = getString(R.string.device_id) + ": " + DeviceId.id(this) + "  (چھونے سے کاپی ہو جائے گی)"
+        tvDeviceId.text = DeviceId.id(this)
 
         btnGuard.text = if (Prefs.guardEnabled) getString(R.string.guard_off) else getString(R.string.guard_on)
         btnUsageAccess.text = (if (DataUsageHelper.hasUsageAccess(this)) "✓ " else "") + getString(R.string.grant_usage)
@@ -222,20 +225,20 @@ class MainActivity : AppCompatActivity() {
     private fun currentSpeedText(): String {
         val now = System.currentTimeMillis()
         val total = TrafficStats.getMobileRxBytes() + TrafficStats.getMobileTxBytes()
-        if (total < 0) return "رفتار: ؟"
+        if (total < 0) return "Speed: ?"
         if (lastSpeedBytes < 0 || lastSpeedTime == 0L || now <= lastSpeedTime) {
             lastSpeedBytes = total
             lastSpeedTime = now
-            return "رفتار: 0 KB/s"
+            return "Speed: 0 KB/s"
         }
         val dt = (now - lastSpeedTime) / 1000.0
         val db = total - lastSpeedBytes
         lastSpeedBytes = total
         lastSpeedTime = now
-        if (db < 0) return "رفتار: 0 KB/s"
+        if (db < 0) return "Speed: 0 KB/s"
         val kbps = db / dt / 1024.0
-        return if (kbps >= 1024) "رفتار: " + String.format(Locale.US, "%.1f MB/s", kbps / 1024.0)
-        else "رفتار: " + kbps.toInt() + " KB/s"
+        return if (kbps >= 1024) "Speed: " + String.format(Locale.US, "%.1f MB/s", kbps / 1024.0)
+        else "Speed: " + kbps.toInt() + " KB/s"
     }
 
     private fun isIgnoringBatteryOpt(): Boolean {
@@ -257,7 +260,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!DataUsageHelper.hasUsageAccess(this)) {
-            Toast.makeText(this, "پہلے Usage access کی اجازت دیں", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Allow Usage access first", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             return
         }
@@ -275,14 +278,14 @@ class MainActivity : AppCompatActivity() {
             if (on) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc)
                 else startService(svc)
-                Toast.makeText(this, "گارڈ آن ہو گیا", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Guard turned ON", Toast.LENGTH_SHORT).show()
             } else {
                 stopService(svc)
                 stopService(Intent(this, GuardVpnService::class.java))
-                Toast.makeText(this, "گارڈ بند ہو گیا", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Guard turned OFF", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "سروس شروع نہیں ہو سکی", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Service could not start", Toast.LENGTH_LONG).show()
         }
         refresh()
     }
@@ -292,7 +295,7 @@ class MainActivity : AppCompatActivity() {
         if (intent != null) {
             vpnLauncher.launch(intent)
         } else {
-            Toast.makeText(this, "وی پی این کی اجازت پہلے سے ملی ہوئی ہے", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "VPN permission already granted", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -302,7 +305,7 @@ class MainActivity : AppCompatActivity() {
             intent.data = Uri.parse("package:$packageName")
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "سیٹنگ نہیں کھل سکی", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Settings could not be opened", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -313,7 +316,7 @@ class MainActivity : AppCompatActivity() {
     private fun askPinThen(action: () -> Unit) {
         val input = EditText(this)
         input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        input.hint = "پن"
+        input.hint = "PIN"
         AlertDialog.Builder(this)
             .setTitle(R.string.pin_title)
             .setMessage(R.string.pin_default_hint)
@@ -322,33 +325,33 @@ class MainActivity : AppCompatActivity() {
                 if (input.text.toString() == Prefs.pin) action()
                 else Toast.makeText(this, R.string.pin_wrong, Toast.LENGTH_SHORT).show()
             }
-            .setNeutralButton("ری سیٹ کوڈ ہے") { _, _ -> showPinResetDialog() }
+            .setNeutralButton("Have a reset code") { _, _ -> showPinResetDialog() }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun showPinResetDialog() {
         val input = EditText(this)
-        input.hint = "TPK1 ری سیٹ کوڈ"
+        input.hint = getString(R.string.pin_reset_hint)
         AlertDialog.Builder(this)
-            .setTitle("پن ری سیٹ")
-            .setMessage("مالک سے ملا ہوا ایک بار کا ری سیٹ کوڈ لکھیں (48 گھنٹے کے لیے کارآمد)۔")
+            .setTitle(R.string.pin_reset_title)
+            .setMessage(R.string.pin_reset_msg)
             .setView(input)
             .setPositiveButton(R.string.ok) { _, _ ->
                 val code = input.text.toString().trim()
                 val used = getSharedPreferences("dataguard_pinreset", Context.MODE_PRIVATE)
                 val r = LicenseVerifier.verifyPinReset(code, DeviceId.id(this))
                 if (!r.valid) {
-                    Toast.makeText(this, "غلط کوڈ: " + r.reason, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, getString(R.string.pin_reset_wrong) + ": " + r.reason, Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 if (used.getBoolean(r.nonce, false)) {
-                    Toast.makeText(this, "یہ کوڈ پہلے استعمال ہو چکا ہے", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, R.string.pin_reset_used, Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 used.edit().putBoolean(r.nonce, true).apply()
                 Prefs.pin = "1234"
-                Toast.makeText(this, "پن ری سیٹ ہو گیا — نیا پن 1234 ہے", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, R.string.pin_reset_done, Toast.LENGTH_LONG).show()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -362,6 +365,10 @@ class MainActivity : AppCompatActivity() {
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
         layout.setPadding(48, 24, 48, 24)
+        // The dialog is tall (limits + date + PIN + hide button): wrap it
+        // in a ScrollView so the bottom button stays reachable on small screens.
+        val scroll = android.widget.ScrollView(this)
+        scroll.addView(layout)
 
         // One row: a number field + a GB/MB toggle button beside it.
         fun addLimitRow(hintText: String, initialGb: Double, startInMb: Boolean): Pair<EditText, Button> {
@@ -392,36 +399,36 @@ class MainActivity : AppCompatActivity() {
             return Pair(input, unitBtn)
         }
 
-        val (quotaInput, quotaUnitBtn) = addLimitRow("ماہانہ لِمٹ", Prefs.quotaGb, false)
+        val (quotaInput, quotaUnitBtn) = addLimitRow("Monthly limit", Prefs.quotaGb, false)
 
         val dailyCheck = android.widget.CheckBox(this)
-        dailyCheck.text = "روزانہ حد لگائیں (رات 12 بجے نئی حد)"
+        dailyCheck.text = "Apply a daily limit (renews at midnight)"
         dailyCheck.isChecked = Prefs.dailyMode
         layout.addView(dailyCheck)
 
-        val (dailyInput, dailyUnitBtn) = addLimitRow("روزانہ لِمٹ — خود سیٹ کریں", Prefs.dailyLimitGb, true)
+        val (dailyInput, dailyUnitBtn) = addLimitRow("Daily limit — set it yourself", Prefs.dailyLimitGb, true)
 
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val dateInput = EditText(this)
         dateInput.setText(df.format(java.util.Date(Prefs.cycleStartMs)))
-        dateInput.hint = "سائیکل شروع ہونے کی تاریخ (yyyy-MM-dd)"
+        dateInput.hint = "Cycle start date (yyyy-MM-dd)"
         layout.addView(dateInput)
 
         val pinInput = EditText(this)
         pinInput.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        pinInput.hint = "نیا پن (خالی چھوڑیں تو وہی رہے گا)"
+        pinInput.hint = "New PIN (leave empty to keep the current one)"
         layout.addView(pinInput)
 
         // Icon hide (PIN-protected: only reachable from this dialog).
         // The icon disappears from the launcher; the guard keeps running.
         // Secret code *#*#786#*#* brings it back (SecretCodeReceiver).
         val hideBtn = Button(this)
-        hideBtn.text = "ایپ کا آئیکن چھپائیں"
+        hideBtn.text = getString(R.string.hide_icon)
         layout.addView(hideBtn)
 
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.settings)
-            .setView(layout)
+            .setView(scroll)
             .setPositiveButton(R.string.save) { _, _ ->
                 val q = quotaInput.text.toString().toDoubleOrNull()
                 if (q != null && q > 0) Prefs.quotaGb =
@@ -441,7 +448,7 @@ class MainActivity : AppCompatActivity() {
                 val np = pinInput.text.toString().trim()
                 if (np.length >= 4) {
                     Prefs.pin = np
-                    Toast.makeText(this, "پن بدل گیا", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.pin_changed, Toast.LENGTH_SHORT).show()
                 }
                 refresh()
             }
@@ -457,9 +464,9 @@ class MainActivity : AppCompatActivity() {
     /** Hide the launcher icon (PIN-protected: only reachable from Settings). */
     private fun confirmHideIcon() {
         AlertDialog.Builder(this)
-            .setTitle("آئیکن چھپائیں؟")
-            .setMessage("ایپ کا آئیکن لانچر سے غائب ہو جائے گا، لیکن گارڈ چلتا رہے گا۔\n\nواپس لانے کے لیے ڈائلر میں یہ کوڈ ڈائل کریں:\n*#*#786#*#*")
-            .setPositiveButton("چھپائیں") { _, _ -> hideAppIcon() }
+            .setTitle("Hide App Icon?")
+            .setMessage("The app icon will disappear from the launcher, but the guard will keep running.\n\nTo bring it back, dial this code in the dialer:\n*#*#786#*#*")
+            .setPositiveButton("Hide") { _, _ -> hideAppIcon() }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -473,10 +480,10 @@ class MainActivity : AppCompatActivity() {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.DONT_KILL_APP
             )
-            Toast.makeText(this, "آئیکن چھپا دیا گیا — واپس لانے کے لیے *#*#786#*#* ڈائل کریں", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Icon hidden — dial *#*#786#*#* to bring it back", Toast.LENGTH_LONG).show()
             finish()
         } catch (e: Exception) {
-            Toast.makeText(this, "آئیکن نہیں چھپ سکا", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Icon could not be hidden", Toast.LENGTH_LONG).show()
         }
     }
 }

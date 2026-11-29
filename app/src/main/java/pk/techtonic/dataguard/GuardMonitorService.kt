@@ -137,10 +137,10 @@ class GuardMonitorService : Service() {
         val remainingText = formatBytesShort(quotaBytes - used)
         if (pct >= 0.95 && Prefs.warn95Key != key) {
             Prefs.warn95Key = key
-            warn("حد کا 95% ختم ہو گیا — صرف $remainingText باقی ہے")
+            warn("95% of the limit used — only $remainingText left")
         } else if (pct >= 0.80 && Prefs.warn80Key != key) {
             Prefs.warn80Key = key
-            warn("حد کا 80% ختم ہو گیا — $remainingText باقی ہے")
+            warn("80% of the limit used — $remainingText left")
         }
     }
 

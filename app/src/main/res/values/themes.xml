@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.DataGuard" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="android:fontFamily">@font/nastaleeq</item>
-        <item name="fontFamily">@font/nastaleeq</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
         <item name="colorPrimary">@color/green</item>
         <item name="colorPrimaryDark">@color/green_dark</item>
         <item name="colorAccent">@color/green</item>

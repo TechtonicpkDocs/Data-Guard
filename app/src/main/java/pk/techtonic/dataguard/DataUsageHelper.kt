@@ -126,14 +126,14 @@ fun startOfToday(nowMs: Long): Long {
 }
 
 fun formatGb(bytes: Long): String {
-    if (bytes < 0) return "؟"
+    if (bytes < 0) return "?"
     val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
     return String.format(java.util.Locale.US, "%.2f", gb)
 }
 
 /** Bytes as "X.XX GB" when >= 1 GB, else "Y MB" (daily limits are small). */
 fun formatBytesShort(bytes: Long): String {
-    if (bytes < 0) return "؟"
+    if (bytes < 0) return "?"
     val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
     return if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
     else "${(bytes / (1024.0 * 1024.0)).toInt()} MB"

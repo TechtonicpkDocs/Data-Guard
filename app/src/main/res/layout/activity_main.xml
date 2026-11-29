@@ -8,7 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="16dp">
 
         <!-- Header -->
         <LinearLayout
@@ -16,7 +16,7 @@
             android:layout_height="wrap_content"
             android:background="@color/green_dark"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="20dp">
             <TextView
                 android:id="@+id/tvAppName"
                 android:layout_width="match_parent"
@@ -24,175 +24,288 @@
                 android:gravity="center"
                 android:text="@string/app_name"
                 android:textColor="#FFFFFF"
-                android:textSize="30sp" />
+                android:textSize="28sp"
+                android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvSubtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/subtitle"
-                android:textColor="#FFFFFF"
-                android:textSize="17sp" />
+                android:textColor="#C8E6C9"
+                android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- Status -->
+        <!-- Status card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="16dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="18dp">
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/status_title"
-                android:textColor="@color/green_dark"
-                android:textSize="21sp" />
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:gravity="center"
                 android:text="@string/state_guard_off"
                 android:textColor="@color/green_dark"
-                android:textSize="24sp" />
+                android:textSize="22sp"
+                android:textStyle="bold" />
             <pk.techtonic.dataguard.MeterView
                 android:id="@+id/meterView"
-                android:layout_width="220dp"
-                android:layout_height="220dp"
+                android:layout_width="200dp"
+                android:layout_height="200dp"
                 android:layout_gravity="center"
-                android:layout_marginTop="8dp" />
-            <TextView
-                android:id="@+id/tvSpeed"
+                android:layout_marginTop="10dp" />
+
+            <!-- Stats grid: Used / Remaining -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:textSize="18sp" />
-            <TextView
-                android:id="@+id/tvUsed"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/used_label"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/tvUsed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/text_dark"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/remaining_label"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/tvRemaining"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/text_dark"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Stats grid: Days Left / Speed -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:textSize="19sp" />
-            <TextView
-                android:id="@+id/tvRemaining"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:textSize="19sp" />
-            <TextView
-                android:id="@+id/tvDaysLeft"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:textSize="19sp" />
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/days_left_label"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/tvDaysLeft"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/text_dark"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/speed_label"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/tvSpeed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/text_dark"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/tvQuota"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:gravity="center"
-                android:textColor="@color/grey"
-                android:textSize="16sp" />
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- Device -->
+        <!-- Device card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="16dp">
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/device_id"
-                android:textColor="@color/green_dark"
-                android:textSize="21sp" />
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvDeviceId"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/grey"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/text_dark"
                 android:textSize="15sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Tap to copy"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Actions -->
         <Button
             android:id="@+id/btnGuard"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
             android:backgroundTint="@color/green"
             android:text="@string/guard_on"
-            android:textSize="20sp" />
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold" />
         <Button
             android:id="@+id/btnUsageAccess"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
             android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
             android:text="@string/grant_usage"
-            android:textSize="18sp" />
+            android:textColor="@color/green_dark"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/btnVpnPermission"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
             android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
             android:text="@string/grant_vpn"
-            android:textSize="18sp" />
+            android:textColor="@color/green_dark"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/btnBatteryOpt"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
             android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
             android:text="@string/grant_battery"
-            android:textSize="18sp" />
+            android:textColor="@color/green_dark"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/btnHotspotGuard"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
             android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
             android:text="@string/hotspot_guard"
-            android:textSize="18sp" />
+            android:textColor="@color/green_dark"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/btnSettings"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
             android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
             android:text="@string/settings"
-            android:textSize="18sp" />
+            android:textColor="@color/green_dark"
+            android:textSize="16sp" />
+        <Button
+            android:id="@+id/btnHideIcon"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
+            android:text="@string/hide_icon"
+            android:textColor="@color/red"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
         <!-- How it works -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="16dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="16dp">
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/how_title"
                 android:textColor="@color/green_dark"
-                android:textSize="21sp" />
+                android:textSize="16sp"
+                android:textStyle="bold" />
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingMultiplier="1.15"
                 android:text="@string/how_text"
-                android:textSize="17sp" />
+                android:textColor="@color/text_dark"
+                android:textSize="15sp" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="8dp"
             android:gravity="center"
             android:text="@string/footer"
-            android:textColor="@color/grey"
-            android:textSize="15sp" />
+            android:textColor="@color/text_muted"
+            android:textSize="13sp" />
 
     </LinearLayout>
 </ScrollView>

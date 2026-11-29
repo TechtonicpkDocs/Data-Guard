@@ -38,7 +38,7 @@ class HotspotGuardService : AccessibilityService() {
         if (!pendingOff || event == null) return
         val pkg = event.packageName?.toString() ?: return
         // AUDIT FIX (W1 — the v1.0.1 self-click bug): never act on our OWN
-        // windows. Our MainActivity has a "ہاٹ اسپاٹ گارڈ آن کریں" button
+        // windows. Our MainActivity has a "Turn On Hotspot Guard" button
         // and our service entry's description contains "ہاٹ اسپاٹ", so an
         // unfiltered service could tap our own button and then toggle
         // OUR OWN accessibility switch off — disabling the guard itself.
@@ -52,7 +52,7 @@ class HotspotGuardService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (trySwitchHotspotOff(root)) {
             // AUDIT FIX (W-C): a tap is NOT proof the hotspot is off.
-            // The old code toasted "بند کر دیا گیا" at once, even if the
+            // The old code toasted "turned off" at once, even if the
             // tap hit another row. Wait 2s, then check the REAL hotspot
             // state: only clear the arm and toast when it is truly off.
             // Still on: stay armed — the monitor re-opens settings
@@ -66,7 +66,7 @@ class HotspotGuardService : AccessibilityService() {
         if (!HotspotWatcher.isApOn(this)) {
             pendingOff = false
             handler.removeCallbacks(clearRunnable)
-            Toast.makeText(applicationContext, "ہاٹ اسپاٹ بند کر دیا گیا", Toast.LENGTH_LONG).show()
+            Toast.makeText(applicationContext, "Hotspot turned off", Toast.LENGTH_LONG).show()
         }
     }
 

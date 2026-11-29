@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 /**
  * Secret re-open code: dial *#*#786#*#* in the phone dialer.
  *
- * When the owner hides the app icon (Settings -> "ایپ کا آئیکن چھپائیں"),
+ * When the owner hides the app icon ("Hide App Icon" button),
  * the launcher icon disappears but the guard keeps running in the
  * background. This receiver brings the icon back: it re-enables
  * MainActivity and posts a notification — tapping it opens the app.
@@ -61,7 +61,7 @@ class SecretCodeReceiver : BroadcastReceiver() {
             val n = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_lock)
                 .setContentTitle("Data Guard Pro")
-                .setContentText("آئیکن واپس آ گیا ہے — ایپ کھولنے کے لیے ٹیپ کریں")
+                .setContentText("Icon restored — tap to open the app")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()
