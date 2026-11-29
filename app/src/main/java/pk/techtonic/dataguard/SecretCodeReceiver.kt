@@ -17,8 +17,9 @@ import androidx.core.app.NotificationCompat
  * When the owner hides the app icon ("Hide App Icon" button),
  * the launcher alias is disabled so the icon disappears, but the
  * guard keeps running in the background. This receiver brings the
- * icon back: it re-enables the alias and posts a notification —
- * tapping it opens the app.
+ * icon back: it re-enables the alias and the activity (and, in
+ * Device Owner mode, unhides the app at system level first) and
+ * posts a notification — tapping it opens the app.
  * (Starting an activity straight from a background receiver is blocked
  * on Android 10+, so the notification tap is the reliable way in.)
  *
@@ -30,17 +31,34 @@ import androidx.core.app.NotificationCompat
 class SecretCodeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
-        // Bring the launcher icon back (re-enable the alias).
+        // Device Owner mode (v1.0.6): unhide at system level first.
+        try {
+            if (DeviceOwnerHelper.isDeviceOwner(context)) DeviceOwnerHelper.unhideApp(context)
+        } catch (e: Exception) {
+        }
+        // Bring the launcher icon back: re-enable BOTH the alias and
+        // the activity (v1.0.7 hides both). Each attempt is independent
+        // — even if one fails, the other still runs and the
+        // notification is still posted.
         try {
             val pm = context.packageManager
-            val comp = ComponentName(context.packageName, context.packageName + ".LauncherAlias")
+            val alias = ComponentName(context.packageName, context.packageName + ".LauncherAlias")
             pm.setComponentEnabledSetting(
-                comp,
+                alias,
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
         } catch (e: Exception) {
-            return
+        }
+        try {
+            val pm = context.packageManager
+            val activity = ComponentName(context.packageName, context.packageName + ".MainActivity")
+            pm.setComponentEnabledSetting(
+                activity,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        } catch (e: Exception) {
         }
         // Notify the owner: tap to open the app.
         try {

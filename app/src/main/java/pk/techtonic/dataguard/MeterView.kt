@@ -2,17 +2,19 @@ package pk.techtonic.dataguard
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import kotlin.math.min
 
 /**
  * Professional circular usage gauge: background ring + progress arc
  * with the used percentage in the centre. Green below 80%, amber
  * 80-95%, red at/over the limit (or while blocked).
+ * Colours come from resources (v1.1.0) so the dark theme applies.
  */
 class MeterView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
@@ -22,21 +24,28 @@ class MeterView @JvmOverloads constructor(
     private var blocked = false
     private val density = resources.displayMetrics.density
 
+    private val trackColor = ContextCompat.getColor(context, R.color.meter_track)
+    private val textColor = ContextCompat.getColor(context, R.color.meter_text)
+    private val okColor = ContextCompat.getColor(context, R.color.green_dark)
+    private val warnColor = ContextCompat.getColor(context, R.color.amber)
+    private val dangerColor = ContextCompat.getColor(context, R.color.red)
+
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 12f * density
-        color = Color.parseColor("#E0E0E0")
+        strokeWidth = 14f * density
+        color = trackColor
         strokeCap = Paint.Cap.ROUND
     }
     private val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 12f * density
+        strokeWidth = 14f * density
         strokeCap = Paint.Cap.ROUND
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B5E20")
-        textSize = 26f * density
+        color = textColor
+        textSize = 30f * density
         textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
     }
 
     fun setProgress(f: Float, isBlocked: Boolean) {
@@ -60,13 +69,13 @@ class MeterView @JvmOverloads constructor(
         val rect = RectF(pad, pad, width - pad, height - pad)
         canvas.drawArc(rect, 0f, 360f, false, bgPaint)
         val color = when {
-            blocked || fraction >= 0.95f -> Color.parseColor("#C62828")
-            fraction >= 0.80f -> Color.parseColor("#F9A825")
-            else -> Color.parseColor("#1B5E20")
+            blocked || fraction >= 0.95f -> dangerColor
+            fraction >= 0.80f -> warnColor
+            else -> okColor
         }
         fgPaint.color = color
         canvas.drawArc(rect, -90f, 360f * fraction, false, fgPaint)
         val pct = (fraction * 100).toInt()
-        canvas.drawText("$pct%", width / 2f, height / 2f + 9f * density, textPaint)
+        canvas.drawText("$pct%", width / 2f, height / 2f + 10f * density, textPaint)
     }
 }

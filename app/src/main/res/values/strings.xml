@@ -23,9 +23,21 @@
     <string name="hotspot_guard_toast">Accessibility opened — turn on Data Guard</string>
     <string name="settings">Settings — Limits, Date, PIN</string>
     <string name="hide_icon">Hide App Icon</string>
+    <string name="device_owner">Device Owner Protection</string>
+    <string name="device_owner_on">Device Owner Protection: ON</string>
+    <string name="device_owner_off">Device Owner Protection: OFF</string>
+    <string name="device_owner_setup">Device Owner: laptop setup needed</string>
     <string name="device_id">Device ID</string>
+    <string name="tap_to_copy">Tap to copy</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="perm_done">✓ Done</string>
+    <string name="perm_needed">Action needed</string>
     <string name="how_title">How It Works</string>
-    <string name="how_text">1. Set the monthly limit (e.g. 40 GB). The daily limit is worked out from it (40 / 30 = 1.33 GB). You can also set the daily limit yourself in Settings (GB or MB). The daily limit renews at midnight.\n2. Turn the guard on and grant the permissions — Usage Access, VPN, Battery, and Hotspot Guard (Accessibility).\n3. When the limit is reached, the app blocks the internet of this phone. The VPN turns on only at the limit, never before.\n4. When the hotspot is switched on, the app turns it off by itself. Your own internet keeps working and nobody gets a share.\n5. Turning the guard off also turns the VPN off. Turning the guard off is PIN protected.</string>
+    <string name="how_step_1">Set the monthly limit (e.g. 40 GB). The daily limit is worked out from it (40 / 30 = 1.33 GB). You can also set the daily limit yourself in Settings (GB or MB). The daily limit renews at midnight.</string>
+    <string name="how_step_2">Turn the guard on and grant the permissions — Usage Access, VPN, Battery, and Hotspot Guard (Accessibility).</string>
+    <string name="how_step_3">When the limit is reached, the app blocks the internet of this phone. The VPN turns on only at the limit, never before.</string>
+    <string name="how_step_4">When the hotspot is switched on, the app turns it off by itself. Your own internet keeps working and nobody gets a share.</string>
+    <string name="how_step_5">Turning the guard off also turns the VPN off. Turning the guard off is PIN protected.</string>
     <string name="footer">powered by TECHTONICPK (03200989317)</string>
     <string name="pin_title">Enter PIN</string>
     <string name="pin_wrong">Wrong PIN</string>

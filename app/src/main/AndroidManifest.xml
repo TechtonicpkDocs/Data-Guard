@@ -80,6 +80,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- Device Owner (v1.0.6, permanent protection): set once from a
+             laptop over USB — adb shell dpm set-device-owner
+             pk.techtonic.dataguard/.DeviceOwnerReceiver -->
+        <receiver
+            android:name=".DeviceOwnerReceiver"
+            android:exported="false"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+        </receiver>
+
         <!-- Secret re-open code: dial *#*#786#*#* to bring the hidden
              launcher icon back (see SecretCodeReceiver). -->
         <receiver

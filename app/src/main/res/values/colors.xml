@@ -1,14 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Brand -->
     <color name="green_dark">#1B5E20</color>
     <color name="green">#2E7D32</color>
     <color name="green_light">#E8F5E9</color>
-    <color name="amber">#FF8F00</color>
+    <color name="green_soft">#E6F4EA</color>
+    <!-- Accents -->
+    <color name="amber">#F59E0B</color>
+    <color name="amber_dark">#B45309</color>
+    <color name="amber_soft">#FEF3C7</color>
     <color name="red">#C62828</color>
+    <color name="red_soft">#FDECEA</color>
+    <!-- Surfaces & text (light theme) -->
     <color name="ink">#1A2B1A</color>
     <color name="grey">#78909C</color>
     <color name="card">#FFFFFF</color>
-    <color name="bg">#EEF5EE</color>
+    <color name="bg">#F2F6F2</color>
     <color name="text_dark">#17211A</color>
     <color name="text_muted">#64748B</color>
+    <color name="border">#DCE5DC</color>
+    <color name="divider">#E6EEE6</color>
+    <!-- Header gradient -->
+    <color name="header_start">#1B5E20</color>
+    <color name="header_end">#2E7D32</color>
+    <!-- Usage meter -->
+    <color name="meter_track">#E3EBE3</color>
+    <color name="meter_text">#1B5E20</color>
 </resources>

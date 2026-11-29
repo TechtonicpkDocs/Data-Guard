@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.net.TrafficStats
 import android.net.Uri
@@ -19,16 +20,18 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Data Guard Pro v1.0.0 — single screen.
+ * Data Guard Pro v1.1.0 — single screen.
  *
  * The guard enforces the monthly mobile-data quota and the no-hotspot
  * rule on THIS phone. Turning the guard off or changing settings needs
@@ -45,10 +48,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvQuota: TextView
     private lateinit var tvDeviceId: TextView
     private lateinit var btnGuard: Button
-    private lateinit var btnUsageAccess: Button
-    private lateinit var btnVpnPermission: Button
-    private lateinit var btnBatteryOpt: Button
-    private lateinit var btnHotspotGuard: Button
+    private lateinit var rowUsageAccess: LinearLayout
+    private lateinit var rowVpnPermission: LinearLayout
+    private lateinit var rowBatteryOpt: LinearLayout
+    private lateinit var rowHotspotGuard: LinearLayout
+    private lateinit var tvUsageStatus: TextView
+    private lateinit var tvVpnStatus: TextView
+    private lateinit var tvBatteryStatus: TextView
+    private lateinit var tvHotspotStatus: TextView
     private lateinit var btnHideIcon: Button
 
     private var lastSpeedBytes = -1L
@@ -90,25 +97,30 @@ class MainActivity : AppCompatActivity() {
         tvQuota = findViewById(R.id.tvQuota)
         tvDeviceId = findViewById(R.id.tvDeviceId)
         btnGuard = findViewById(R.id.btnGuard)
-        btnUsageAccess = findViewById(R.id.btnUsageAccess)
-        btnVpnPermission = findViewById(R.id.btnVpnPermission)
-        btnBatteryOpt = findViewById(R.id.btnBatteryOpt)
-        btnHotspotGuard = findViewById(R.id.btnHotspotGuard)
+        rowUsageAccess = findViewById(R.id.rowUsageAccess)
+        rowVpnPermission = findViewById(R.id.rowVpnPermission)
+        rowBatteryOpt = findViewById(R.id.rowBatteryOpt)
+        rowHotspotGuard = findViewById(R.id.rowHotspotGuard)
+        tvUsageStatus = findViewById(R.id.tvUsageStatus)
+        tvVpnStatus = findViewById(R.id.tvVpnStatus)
+        tvBatteryStatus = findViewById(R.id.tvBatteryStatus)
+        tvHotspotStatus = findViewById(R.id.tvHotspotStatus)
         btnHideIcon = findViewById(R.id.btnHideIcon)
 
         findViewById<Button>(R.id.btnSettings).setOnClickListener { askPinThen { showSettingsDialog() } }
         btnHideIcon.setOnClickListener { askPinThen { confirmHideIcon() } }
         btnGuard.setOnClickListener { onGuardButton() }
-        btnUsageAccess.setOnClickListener {
+        rowUsageAccess.setOnClickListener {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             Toast.makeText(this, "Turn on Usage access for Data Guard Pro", Toast.LENGTH_LONG).show()
         }
-        btnVpnPermission.setOnClickListener { requestVpnPermission() }
-        btnBatteryOpt.setOnClickListener { requestBatteryOpt() }
-        btnHotspotGuard.setOnClickListener {
+        rowVpnPermission.setOnClickListener { requestVpnPermission() }
+        rowBatteryOpt.setOnClickListener { requestBatteryOpt() }
+        rowHotspotGuard.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             Toast.makeText(this, getString(R.string.hotspot_guard_toast), Toast.LENGTH_LONG).show()
         }
+        findViewById<ImageView>(R.id.ivCopy).setOnClickListener { tvDeviceId.performClick() }
 
         tvDeviceId.setOnClickListener {
             val id = DeviceId.id(this)
@@ -138,6 +150,10 @@ class MainActivity : AppCompatActivity() {
         // swiped away. If the guard was on, restart the monitor every
         // time the app opens, so the hotspot watch is never silently dead.
         if (Prefs.guardEnabled) ensureMonitorRunning()
+        // Device Owner mode (v1.0.6): if the protection is on, the
+        // tethering restriction survives reboots — re-applying it here
+        // costs nothing and repairs it if it was ever cleared.
+        if (DeviceOwnerHelper.isDeviceOwner(this) && DeviceOwnerHelper.isProtectionOn(this)) DeviceOwnerHelper.applyRestriction(this)
         refresh()
     }
 
@@ -209,10 +225,22 @@ class MainActivity : AppCompatActivity() {
         tvDeviceId.text = DeviceId.id(this)
 
         btnGuard.text = if (Prefs.guardEnabled) getString(R.string.guard_off) else getString(R.string.guard_on)
-        btnUsageAccess.text = (if (DataUsageHelper.hasUsageAccess(this)) "✓ " else "") + getString(R.string.grant_usage)
-        btnVpnPermission.text = (if (VpnService.prepare(this) == null) "✓ " else "") + getString(R.string.grant_vpn)
-        btnBatteryOpt.text = (if (isIgnoringBatteryOpt()) "✓ " else "") + getString(R.string.grant_battery)
-        btnHotspotGuard.text = (if (HotspotGuardService.isEnabled(this)) "✓ " else "") + getString(R.string.hotspot_guard)
+        // Premium UI (v1.1.0): the guard button is green when the guard
+        // is off (tap to turn it on) and red while the guard is on (tap
+        // to turn it off) — the state is unmistakable at a glance.
+        btnGuard.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (Prefs.guardEnabled) R.color.red else R.color.green)
+        )
+        setPermStatus(tvUsageStatus, DataUsageHelper.hasUsageAccess(this))
+        setPermStatus(tvVpnStatus, VpnService.prepare(this) == null)
+        setPermStatus(tvBatteryStatus, isIgnoringBatteryOpt())
+        setPermStatus(tvHotspotStatus, HotspotGuardService.isEnabled(this))
+    }
+
+    /** Permission row status (v1.1.0): green check when granted, amber "Action needed" when not. */
+    private fun setPermStatus(tv: TextView, granted: Boolean) {
+        tv.text = if (granted) getString(R.string.perm_done) else getString(R.string.perm_needed)
+        tv.setTextColor(getColor(if (granted) R.color.green_dark else R.color.amber_dark))
     }
 
     /** "40.00" -> "40", "1.30" -> "1.3" (for the GB/MB toggle display). */
@@ -365,7 +393,7 @@ class MainActivity : AppCompatActivity() {
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
         layout.setPadding(48, 24, 48, 24)
-        // The dialog is tall (limits + date + PIN + hide button): wrap it
+        // The dialog is tall (limits + date + PIN + Device Owner button): wrap it
         // in a ScrollView so the bottom button stays reachable on small screens.
         val scroll = android.widget.ScrollView(this)
         scroll.addView(layout)
@@ -419,12 +447,16 @@ class MainActivity : AppCompatActivity() {
         pinInput.hint = "New PIN (leave empty to keep the current one)"
         layout.addView(pinInput)
 
-        // Icon hide (PIN-protected).
-        // The icon disappears from the launcher; the guard keeps running.
-        // Secret code *#*#786#*#* brings it back (SecretCodeReceiver).
-        val hideBtn = Button(this)
-        hideBtn.text = getString(R.string.hide_icon)
-        layout.addView(hideBtn)
+        // Device Owner protection (v1.0.6, PIN-protected): the permanent
+        // fix — hotspot can never be switched on, icon hidden by the
+        // system, app cannot be uninstalled. Needs the laptop setup.
+        val doBtn = Button(this)
+        doBtn.text = when {
+            !DeviceOwnerHelper.isDeviceOwner(this) -> getString(R.string.device_owner_setup)
+            DeviceOwnerHelper.isProtectionOn(this) -> getString(R.string.device_owner_on)
+            else -> getString(R.string.device_owner_off)
+        }
+        layout.addView(doBtn)
 
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.settings)
@@ -454,14 +486,14 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel, null)
             .create()
-        hideBtn.setOnClickListener {
+        doBtn.setOnClickListener {
             dialog.dismiss()
-            confirmHideIcon()
+            onDeviceOwnerButton()
         }
         dialog.show()
     }
 
-    /** Hide the launcher icon (PIN-protected: only reachable from Settings). */
+    /** Hide the launcher icon (PIN-protected: only reachable from the main screen). */
     private fun confirmHideIcon() {
         AlertDialog.Builder(this)
             .setTitle("Hide App Icon?")
@@ -471,22 +503,83 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** Device Owner button (PIN-protected, from Settings). */
+    private fun onDeviceOwnerButton() {
+        if (!DeviceOwnerHelper.isDeviceOwner(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Device Owner Protection")
+                .setMessage("This phone is not set up as Device Owner yet. One-time laptop setup (USB):\n\n1. Remove Google accounts from this phone.\n2. Install Data Guard Pro.\n3. On the laptop run:\nadb shell dpm set-device-owner pk.techtonic.dataguard/.DeviceOwnerReceiver\n4. Re-add the Google accounts.\n\nAfter that, this button applies the protection: the hotspot can never be switched on, the icon is hidden by the system, and the app cannot be uninstalled. A factory reset removes the Device Owner.")
+                .setPositiveButton(R.string.ok, null)
+                .show()
+            return
+        }
+        if (DeviceOwnerHelper.isProtectionOn(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Remove Device Owner Protection?")
+                .setMessage("The hotspot restriction will be removed and the icon will come back. The guard will keep running, but the hotspot auto-off (Accessibility) will be the only protection again.")
+                .setPositiveButton("Remove") { _, _ ->
+                    DeviceOwnerHelper.removeRestriction(this)
+                    DeviceOwnerHelper.unhideApp(this)
+                    Toast.makeText(this, "Device Owner Protection removed", Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Apply Device Owner Protection?")
+                .setMessage("The hotspot will be blocked entirely — it can never be switched on from this phone. The app icon will be hidden by the system. The app cannot be uninstalled from Settings.\n\nTo bring the icon back, dial *#*#786#*#*.")
+                .setPositiveButton("Apply") { _, _ ->
+                    if (DeviceOwnerHelper.applyRestriction(this)) {
+                        DeviceOwnerHelper.hideApp(this)
+                        Toast.makeText(this, "Device Owner Protection applied — hotspot blocked, icon hidden", Toast.LENGTH_LONG).show()
+                        finish()
+                    } else {
+                        Toast.makeText(this, "Protection could not be applied", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+    }
+
     /**
      * Hide the launcher icon (PIN-protected).
      *
-     * The icon is hidden by disabling the LAUNCHER ALIAS, not the
-     * activity itself: on Vivo/Oppo/Miui launchers, disabling the
-     * activity leaves the icon cached in the app drawer, while the
-     * alias toggle is picked up at once (v1.0.4 bug — icon stayed
-     * visible in the apps menu). MainActivity stays enabled, so the
-     * re-open notification can still open it.
+     * Without Device Owner: the icon is hidden by disabling BOTH
+     * the LAUNCHER ALIAS and the activity itself (v1.0.7): disabling
+     * only one left the icon cached in Vivo's app drawer (v1.0.4
+     * activity-only, v1.0.5 alias-only — both stayed visible). With
+     * both disabled the launcher has no enabled icon left to show.
+     * The guard keeps running; the secret code re-enables both.
+     * With Device Owner (v1.0.6): the app is hidden at system level
+     * instead — the launcher cache cannot keep it visible.
      */
     private fun hideAppIcon() {
+        if (DeviceOwnerHelper.isDeviceOwner(this)) {
+            if (DeviceOwnerHelper.hideApp(this)) {
+                Toast.makeText(this, "Icon hidden — dial *#*#786#*#* to bring it back", Toast.LENGTH_LONG).show()
+                finish()
+            } else {
+                Toast.makeText(this, "Icon could not be hidden", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         try {
             val pm = packageManager
-            val comp = ComponentName(packageName, "$packageName.LauncherAlias")
+            // Stronger hide (v1.0.7): disable BOTH the launcher alias
+            // and the activity, so the launcher has no enabled icon
+            // left to show at all. The guard keeps running; the
+            // secret code re-enables both.
+            val alias = ComponentName(packageName, "$packageName.LauncherAlias")
             pm.setComponentEnabledSetting(
-                comp,
+                alias,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            val activity = ComponentName(this, MainActivity::class.java)
+            pm.setComponentEnabledSetting(
+                activity,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.DONT_KILL_APP
             )
