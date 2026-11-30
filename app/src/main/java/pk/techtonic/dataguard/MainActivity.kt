@@ -20,8 +20,10 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,11 +33,14 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Data Guard Pro v1.1.0 — single screen.
+ * Data Guard Pro v1.1.1 — single screen, no scroll.
  *
  * The guard enforces the monthly mobile-data quota and the no-hotspot
  * rule on THIS phone. Turning the guard off or changing settings needs
  * the guard PIN (default 1234). No license: the app runs without a key.
+ * The functions (Permissions, Settings, Hide, How It Works) live in the
+ * top three-line menu, in that order — the main screen fits without
+ * scrolling.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -48,15 +53,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvQuota: TextView
     private lateinit var tvDeviceId: TextView
     private lateinit var btnGuard: Button
-    private lateinit var rowUsageAccess: LinearLayout
-    private lateinit var rowVpnPermission: LinearLayout
-    private lateinit var rowBatteryOpt: LinearLayout
-    private lateinit var rowHotspotGuard: LinearLayout
-    private lateinit var tvUsageStatus: TextView
-    private lateinit var tvVpnStatus: TextView
-    private lateinit var tvBatteryStatus: TextView
-    private lateinit var tvHotspotStatus: TextView
-    private lateinit var btnHideIcon: Button
+    private lateinit var btnMenu: ImageButton
 
     private var lastSpeedBytes = -1L
     private var lastSpeedTime = 0L
@@ -97,29 +94,10 @@ class MainActivity : AppCompatActivity() {
         tvQuota = findViewById(R.id.tvQuota)
         tvDeviceId = findViewById(R.id.tvDeviceId)
         btnGuard = findViewById(R.id.btnGuard)
-        rowUsageAccess = findViewById(R.id.rowUsageAccess)
-        rowVpnPermission = findViewById(R.id.rowVpnPermission)
-        rowBatteryOpt = findViewById(R.id.rowBatteryOpt)
-        rowHotspotGuard = findViewById(R.id.rowHotspotGuard)
-        tvUsageStatus = findViewById(R.id.tvUsageStatus)
-        tvVpnStatus = findViewById(R.id.tvVpnStatus)
-        tvBatteryStatus = findViewById(R.id.tvBatteryStatus)
-        tvHotspotStatus = findViewById(R.id.tvHotspotStatus)
-        btnHideIcon = findViewById(R.id.btnHideIcon)
+        btnMenu = findViewById(R.id.btnMenu)
 
-        findViewById<Button>(R.id.btnSettings).setOnClickListener { askPinThen { showSettingsDialog() } }
-        btnHideIcon.setOnClickListener { askPinThen { confirmHideIcon() } }
+        btnMenu.setOnClickListener { showMainMenu() }
         btnGuard.setOnClickListener { onGuardButton() }
-        rowUsageAccess.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            Toast.makeText(this, "Turn on Usage access for Data Guard Pro", Toast.LENGTH_LONG).show()
-        }
-        rowVpnPermission.setOnClickListener { requestVpnPermission() }
-        rowBatteryOpt.setOnClickListener { requestBatteryOpt() }
-        rowHotspotGuard.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            Toast.makeText(this, getString(R.string.hotspot_guard_toast), Toast.LENGTH_LONG).show()
-        }
         findViewById<ImageView>(R.id.ivCopy).setOnClickListener { tvDeviceId.performClick() }
 
         tvDeviceId.setOnClickListener {
@@ -231,16 +209,112 @@ class MainActivity : AppCompatActivity() {
         btnGuard.backgroundTintList = ColorStateList.valueOf(
             ContextCompat.getColor(this, if (Prefs.guardEnabled) R.color.red else R.color.green)
         )
-        setPermStatus(tvUsageStatus, DataUsageHelper.hasUsageAccess(this))
-        setPermStatus(tvVpnStatus, VpnService.prepare(this) == null)
-        setPermStatus(tvBatteryStatus, isIgnoringBatteryOpt())
-        setPermStatus(tvHotspotStatus, HotspotGuardService.isEnabled(this))
     }
 
     /** Permission row status (v1.1.0): green check when granted, amber "Action needed" when not. */
     private fun setPermStatus(tv: TextView, granted: Boolean) {
         tv.text = if (granted) getString(R.string.perm_done) else getString(R.string.perm_needed)
         tv.setTextColor(getColor(if (granted) R.color.green_dark else R.color.amber_dark))
+    }
+
+    // ------------------------------------------------------------------
+    // Top menu (v1.1.1): the functions live in the three-line menu, in
+    // this order — Permissions, Settings, Hide App Icon, How It Works.
+    // The main screen shows only status + guard, so it never scrolls.
+    // ------------------------------------------------------------------
+
+    private fun showMainMenu() {
+        val menu = PopupMenu(this, btnMenu)
+        menu.menu.add(0, 1, 1, R.string.permissions_title)
+        menu.menu.add(0, 2, 2, R.string.menu_settings)
+        menu.menu.add(0, 3, 3, R.string.hide_icon)
+        menu.menu.add(0, 4, 4, R.string.how_title)
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> showPermissionsDialog()
+                2 -> askPinThen { showSettingsDialog() }
+                3 -> askPinThen { confirmHideIcon() }
+                4 -> showHowDialog()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    /** The 4 permission rows, as a dialog (tap a row to grant it). */
+    private fun showPermissionsDialog() {
+        val density = resources.displayMetrics.density
+        val iconSize = (24 * density).toInt()
+        val rowPad = (10 * density).toInt()
+        val layout = LinearLayout(this)
+        layout.orientation = LinearLayout.VERTICAL
+        layout.setPadding(48, 24, 48, 24)
+
+        fun addPermRow(iconRes: Int, labelRes: Int, granted: Boolean, onTap: () -> Unit) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = android.view.Gravity.CENTER_VERTICAL
+            row.setPadding(0, rowPad, 0, rowPad)
+            val icon = ImageView(this)
+            icon.setImageResource(iconRes)
+            row.addView(icon, LinearLayout.LayoutParams(iconSize, iconSize))
+            val label = TextView(this)
+            label.text = getString(labelRes)
+            label.textSize = 16f
+            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            lp.marginStart = (14 * density).toInt()
+            row.addView(label, lp)
+            val status = TextView(this)
+            status.textSize = 13f
+            status.setTypeface(null, android.graphics.Typeface.BOLD)
+            setPermStatus(status, granted)
+            row.addView(status)
+            row.setOnClickListener { onTap() }
+            layout.addView(row)
+        }
+
+        addPermRow(R.drawable.ic_usage, R.string.grant_usage, DataUsageHelper.hasUsageAccess(this)) {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            Toast.makeText(this, "Turn on Usage access for Data Guard Pro", Toast.LENGTH_LONG).show()
+        }
+        addPermRow(R.drawable.ic_vpn, R.string.grant_vpn, VpnService.prepare(this) == null) {
+            requestVpnPermission()
+        }
+        addPermRow(R.drawable.ic_battery, R.string.grant_battery, isIgnoringBatteryOpt()) {
+            requestBatteryOpt()
+        }
+        addPermRow(R.drawable.ic_hotspot, R.string.hotspot_guard, HotspotGuardService.isEnabled(this)) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            Toast.makeText(this, getString(R.string.hotspot_guard_toast), Toast.LENGTH_LONG).show()
+        }
+
+        val scroll = android.widget.ScrollView(this)
+        scroll.addView(layout)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.permissions_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.ok, null)
+            .show()
+    }
+
+    /** The 5 How-It-Works steps, as a dialog. */
+    private fun showHowDialog() {
+        val text = TextView(this)
+        text.textSize = 15f
+        text.setLineSpacing(0f, 1.35f)
+        text.setPadding(48, 24, 48, 24)
+        text.text = "1. " + getString(R.string.how_step_1) +
+            "\n\n2. " + getString(R.string.how_step_2) +
+            "\n\n3. " + getString(R.string.how_step_3) +
+            "\n\n4. " + getString(R.string.how_step_4) +
+            "\n\n5. " + getString(R.string.how_step_5)
+        val scroll = android.widget.ScrollView(this)
+        scroll.addView(text)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.how_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.ok, null)
+            .show()
     }
 
     /** "40.00" -> "40", "1.30" -> "1.3" (for the GB/MB toggle display). */
@@ -556,6 +630,9 @@ class MainActivity : AppCompatActivity() {
      * instead — the launcher cache cannot keep it visible.
      */
     private fun hideAppIcon() {
+        // v1.1.1: remember the hidden state — BootReceiver re-applies
+        // the hide after a restart, so the icon stays gone.
+        Prefs.isHidden = true
         if (DeviceOwnerHelper.isDeviceOwner(this)) {
             if (DeviceOwnerHelper.hideApp(this)) {
                 Toast.makeText(this, "Icon hidden — dial *#*#786#*#* to bring it back", Toast.LENGTH_LONG).show()

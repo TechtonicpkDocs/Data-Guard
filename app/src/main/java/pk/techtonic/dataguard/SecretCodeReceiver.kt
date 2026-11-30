@@ -60,6 +60,13 @@ class SecretCodeReceiver : BroadcastReceiver() {
             )
         } catch (e: Exception) {
         }
+        // v1.1.1: the icon is back — clear the hidden flag so a reboot
+        // does not hide it again.
+        try {
+            Prefs.init(context)
+            Prefs.isHidden = false
+        } catch (e: Exception) {
+        }
         // Notify the owner: tap to open the app.
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

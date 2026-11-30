@@ -32,6 +32,11 @@ object Prefs {
         get() = sp.getBoolean("guard_enabled", false)
         set(v) = sp.edit().putBoolean("guard_enabled", v).apply()
 
+    /** True when the owner hid the app icon (re-applied on boot). */
+    var isHidden: Boolean
+        get() = sp.getBoolean("is_hidden", false)
+        set(v) = sp.edit().putBoolean("is_hidden", v).apply()
+
     var pin: String
         get() = sp.getString("pin", "1234") ?: "1234"
         set(v) = sp.edit().putString("pin", v).apply()

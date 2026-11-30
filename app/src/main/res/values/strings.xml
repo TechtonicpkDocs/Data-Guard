@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Data Guard Pro</string>
     <string name="subtitle">Internet Limit Guard — by TECHTONICPK</string>
+    <string name="menu_settings">Settings</string>
+    <string name="brand_techtonicpk">TECHTONICPK</string>
     <string name="status_title">STATUS</string>
     <string name="state_ok">Internet is ON</string>
     <string name="state_blocked_quota">Blocked — limit reached</string>

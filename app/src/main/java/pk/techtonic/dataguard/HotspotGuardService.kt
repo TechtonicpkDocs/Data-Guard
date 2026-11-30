@@ -31,11 +31,31 @@ import android.widget.Toast
  * Android only lets the USER enable an accessibility service
  * (Settings -> Accessibility -> Data Guard). Until it is enabled the
  * monitor only warns and cannot switch the hotspot off.
+ *
+ * v1.1.1 OR-chain: the guard no longer waits for window events only.
+ * A retry loop re-checks every 3s while armed. On the tether list it
+ * taps the "Wi-Fi hotspot" row (step A); on the Wi-Fi sub-screen it
+ * taps the top switch itself (step B). After every tap it verifies
+ * the REAL hotspot state after 2s — still on means keep trying.
  */
 class HotspotGuardService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val clearRunnable = Runnable { pendingOff = false }
+    private val clearRunnable = Runnable {
+        pendingOff = false
+        stopRetryLoop()
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (instance === this) instance = null
+        stopRetryLoop()
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!pendingOff || event == null) return
@@ -52,23 +72,70 @@ class HotspotGuardService : AccessibilityService() {
         val isSettings = pkg in SETTINGS_PACKAGES ||
             cls.contains("Settings") || cls.contains("Tether")
         if (!isSettings) return
+        attemptNow()
+    }
+
+    /**
+     * One attempt on the current settings window (v1.1.1 OR-chain).
+     * Called from window events AND from the 3s retry loop, so a static
+     * screen (no new events) still gets acted on. Step A: on the tether
+     * list, tap the "Wi-Fi hotspot" row to open its screen. Step B: on
+     * the Wi-Fi sub-screen, tap the top switch itself. After any tap,
+     * verify the REAL hotspot state after 2s.
+     */
+    private fun attemptNow() {
+        if (!pendingOff) return
         val root = rootInActiveWindow ?: return
-        if (trySwitchHotspotOff(root)) {
+        val pkg = root.packageName?.toString() ?: return
+        if (pkg == packageName) return
+        if (pkg !in SETTINGS_PACKAGES) return
+        val acted = if (isWifiSubScreen(root)) trySubScreenSwitch(root)
+            else trySwitchHotspotOff(root)
+        if (acted) {
             // AUDIT FIX (W-C): a tap is NOT proof the hotspot is off.
-            // The old code toasted "turned off" at once, even if the
-            // tap hit another row. Wait 2s, then check the REAL hotspot
-            // state: only clear the arm and toast when it is truly off.
-            // Still on: stay armed — the monitor re-opens settings
-            // every 20s until the hotspot is really off.
+            // Wait 2s, then check the REAL hotspot state: only clear
+            // the arm and toast when it is truly off. Still on: stay
+            // armed — the retry loop keeps trying.
             handler.removeCallbacks(verifyRunnable)
             handler.postDelayed(verifyRunnable, 2000)
         }
+    }
+
+    /** True when this window is the Wi-Fi hotspot sub-screen (has its own switch). */
+    private fun isWifiSubScreen(root: AccessibilityNodeInfo): Boolean {
+        return findNodes(root, "Hotspot name").isNotEmpty() ||
+            findNodes(root, "AP Band").isNotEmpty() ||
+            findNodes(root, "Hotspot password").isNotEmpty()
+    }
+
+    /**
+     * On the Wi-Fi sub-screen: tap the top switch off. The switch is
+     * the only Switch widget here — if it is already unchecked, the
+     * hotspot is off on this screen and the verify step will clear.
+     */
+    private fun trySubScreenSwitch(root: AccessibilityNodeInfo): Boolean {
+        val sw = findFirstSwitch(root, 0) ?: return false
+        if (!sw.isChecked) return true
+        return sw.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    /** First switch-like node under this node (depth-limited). */
+    private fun findFirstSwitch(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 4) return null
+        if (isSwitchLike(node)) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findFirstSwitch(child, depth + 1)
+            if (found != null) return found
+        }
+        return null
     }
 
     private val verifyRunnable = Runnable {
         if (!HotspotWatcher.isApOn(this)) {
             pendingOff = false
             handler.removeCallbacks(clearRunnable)
+            stopRetryLoop()
             Toast.makeText(applicationContext, "Hotspot turned off", Toast.LENGTH_LONG).show()
         }
     }
@@ -255,13 +322,40 @@ class HotspotGuardService : AccessibilityService() {
             private set
 
         private val staticHandler = Handler(Looper.getMainLooper())
-        private val staticClear = Runnable { pendingOff = false }
+        private val staticClear = Runnable {
+            pendingOff = false
+            stopRetryLoop()
+        }
+
+        @Volatile
+        private var instance: HotspotGuardService? = null
+
+        // v1.1.1 retry loop: while armed, re-attempt every 3s — a static
+        // settings screen fires no new window events, so events alone
+        // could leave the guard waiting forever after one failed try.
+        private val retryRunnable = Runnable {
+            val svc = instance
+            if (svc != null && pendingOff) {
+                svc.attemptNow()
+                staticHandler.postDelayed(retryRunnable, 3000)
+            }
+        }
+
+        private fun startRetryLoop() {
+            staticHandler.removeCallbacks(retryRunnable)
+            staticHandler.postDelayed(retryRunnable, 3000)
+        }
+
+        private fun stopRetryLoop() {
+            staticHandler.removeCallbacks(retryRunnable)
+        }
 
         /** Arm the guard: the next Settings window will get its hotspot switched off. */
         fun requestOff() {
             pendingOff = true
             staticHandler.removeCallbacks(staticClear)
             staticHandler.postDelayed(staticClear, 120_000)
+            startRetryLoop()
         }
 
         /** True when the user has enabled Data Guard in Accessibility settings. */
