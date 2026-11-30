@@ -333,9 +333,11 @@ class HotspotGuardService : AccessibilityService() {
         // v1.1.1 retry loop: while armed, re-attempt every 3s — a static
         // settings screen fires no new window events, so events alone
         // could leave the guard waiting forever after one failed try.
-        // Explicit ": Runnable" type: the lambda refers to itself, and
-        // without it the compiler hits a recursive type-checking error.
-        private val retryRunnable: Runnable = Runnable {
+        // The loop body lives in retryTick(), NOT in the lambda: a
+        // Runnable that refers to itself breaks Kotlin's checks.
+        private val retryRunnable = Runnable { retryTick() }
+
+        private fun retryTick() {
             val svc = instance
             if (svc != null && pendingOff) {
                 svc.attemptNow()
