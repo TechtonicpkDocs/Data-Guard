@@ -333,7 +333,9 @@ class HotspotGuardService : AccessibilityService() {
         // v1.1.1 retry loop: while armed, re-attempt every 3s — a static
         // settings screen fires no new window events, so events alone
         // could leave the guard waiting forever after one failed try.
-        private val retryRunnable = Runnable {
+        // Explicit ": Runnable" type: the lambda refers to itself, and
+        // without it the compiler hits a recursive type-checking error.
+        private val retryRunnable: Runnable = Runnable {
             val svc = instance
             if (svc != null && pendingOff) {
                 svc.attemptNow()
